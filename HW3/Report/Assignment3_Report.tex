@@ -4,6 +4,7 @@
 \usepackage[margin=24mm]{geometry}
 \usepackage{amsmath,booktabs,graphicx}
 \usepackage{xcolor}
+\usepackage{url}
 
 \definecolor{navy}{HTML}{205C91}
 \setlength{\parindent}{0pt}
@@ -157,7 +158,7 @@ histogram and saturation kernels declare no shared arrays.
 For uniform input at $N=1024$, Nsight Compute collected the
 \texttt{LaunchStats} and \texttt{Occupancy} sections from one launch of
 \texttt{histogram\_kernel}, a grid of 4 blocks with 256 threads per block.
-The run used \texttt{--clock-control none}, so GPU clocks remained
+The run used \texttt{-{}-clock-control none}, so GPU clocks remained
 unfixed. The metrics are recorded in \texttt{profile.txt}.
 
 \begin{center}
@@ -275,7 +276,7 @@ shared allocation.
 At the largest size ($N=262{,}144$), one timed launch of
 \texttt{reduction\_warp\_kernel} was profiled after skipping the warm-up.
 The launch used 128 blocks and 256 threads per block. Clock locking
-was disabled with \texttt{--clock-control none}.
+was disabled with \texttt{-{}-clock-control none}.
 
 \begin{center}
 \small
@@ -368,8 +369,8 @@ and grids of 4,096 blocks for \texttt{grid} and 1,024 blocks for
 \texttt{rmat}.
 
 We compiled for \texttt{sm\_90} with \texttt{-O3 -lineinfo}, filtered
-on \texttt{bfsLevelKernel}, and set \texttt{--launch-skip} to 1023 or 1
-and \texttt{--launch-count} to 1. We used \texttt{--clock-control none}
+on \texttt{bfsLevelKernel}, and set \texttt{-{}-launch-skip} to 1023 or 1
+and \texttt{-{}-launch-count} to 1. We used \texttt{-{}-clock-control none}
 on the school GPU and exported the requested counters as raw CSV.
 The durations below are for the selected launches. The traversal
 medians above come from separate unprofiled runs.
@@ -419,5 +420,197 @@ instead of assigning each high-degree vertex to one thread. A follow-up
 profile could test whether that reduces load imbalance and time spent
 waiting on vertex-discovery atomics. The aggregate counters here leave
 the relative contribution of those effects open.
+
+\clearpage
+\section{Bonus: Tensor Core matrix multiplication}
+% Long Nsight metric names need extra freedom when breaking lines.
+\emergencystretch=4em
+\def\UrlBreaks{\do\.\do\_}
+
+\subsection{Implementation}
+
+\texttt{Bonus/hw3\_wmma\_gemm.cu} adds \texttt{wmma\_gemm()} next to the FP32
+\texttt{gemm()} and \texttt{tiled\_gemm()} kernels of Assignment~2. The inputs
+$A$ and $B$ are double precision. A GPU kernel, \texttt{convert\_matrix},
+converts them to FP16 for \texttt{wmma\_gemm()} and to FP32 for the other two
+kernels, padding the FP16 copies with zeros to multiples of 16. In
+\texttt{wmma\_gemm()} each warp owns one $16\times16$ tile of $C$. For every
+step of 16 along $K$ it loads a tile of $A$ and of $B$ from global memory into
+fragments (\texttt{load\_matrix\_sync}) and accumulates their product in FP32
+(\texttt{mma\_sync}). The finished tile is written with
+\texttt{store\_matrix\_sync}.
+
+Inputs are uniform pseudorandom doubles in $[0,1)$ (MT19937-64, seeds 2360 and
+2361). The reference is a single-threaded FP64 CPU multiplication on an Intel
+Xeon Platinum 8480C. GPU runs used the school H100 MIG \texttt{1g.10gb}
+instance with 16 SMs, CUDA 12.5 and \texttt{sm\_90}. GPU times are medians of
+individually timed launches after one warm-up: 10 launches up to $N=2048$, 5 at
+4096 and 3 at 8192. The CPU was timed once. All result checks passed.
+
+\subsection{Fragments}
+
+For $A$ ($1024\times2048$) and $B$ ($2048\times1024$) the fragments have
+$M=N=K=16$: a $16\times16$ FP16 fragment for $A$, one for $B$, and a
+$16\times16$ FP32 accumulator. The output has $(1024/16)^2=4096$ tiles, so
+4,096 warps each declare three fragments, 12,288 fragment objects in total.
+Over one launch the warps perform $4096\times2048/16=524{,}288$ loads of
+$A$ fragments, the same number of $B$ fragment loads and
+\texttt{mma\_sync} calls, and 4,096 accumulator stores.
+
+\subsection{Tensor Core utilization and threads per block}
+
+We profiled one launch per block size with Nsight Compute 2024.2.1
+(\texttt{-{}-set full}, \texttt{-{}-clock-control none}) on the same input. The
+runtimes below come from separate unprofiled runs. ``Tensor active'' is
+\path{sm__pipe_tensor_cycles_active.avg.pct_of_peak_sustained_active}.
+
+\begin{center}
+\small
+\reporttable{\texttt{wmma\_gemm()} at $1024\times2048\times1024$ for six block sizes.}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+Threads/block & Grid & Time (ms) & Tensor active & Achieved occupancy
+  & L1/TEX throughput \\
+\midrule
+32    & 4,096 & 1.242 & 4.37\% & 49.30\% & 99.53\% \\
+64    & 2,048 & 1.260 & 4.37\% & 72.27\% & 99.64\% \\
+128   & 1,024 & 1.251 & 4.37\% & 72.43\% & 99.65\% \\
+256   &   512 & 1.267 & 4.38\% & 72.37\% & 99.78\% \\
+512   &   256 & 1.305 & 4.38\% & 72.36\% & 99.79\% \\
+1,024 &   128 & 1.237 & 4.36\% & 49.84\% & 99.37\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Every configuration executed 1,048,576 HMMA instructions
+(\path{sm__inst_executed_pipe_tensor_op_hmma.sum}), two per
+\texttt{mma\_sync}, and 4,294,967,296 FP16-input, FP32-output tensor
+operations
+(\path{sm__ops_path_tensor_op_hmma_src_fp16_dst_fp32.sum}). This
+equals $2MNK$, so all multiply-add work went through the Tensor Cores. The
+warpgroup MMA (HGMMA) counters were zero. The FP32 \texttt{gemm()} launch
+recorded no tensor instructions.
+\texttt{half\_precision\_fu\_utilization} is an nvprof metric, and nvprof does not
+support the H100, so we report the Nsight Compute tensor pipe metrics.
+
+Tensor utilization did not change in a meaningful way with the block size. The
+kernel uses 40 registers per thread. With 32 threads per block the limit of 32
+blocks per SM allows 32 resident warps, and with 1,024 threads the register
+limit allows one block, again 32 warps. The other sizes allow 48 warps. The
+extra resident warps raised occupancy but not throughput: the stall per issued
+instruction waiting on L1/TEX data was about 59--62 cycles at 32 and 1,024
+threads and 81--86 cycles otherwise. Together with L1/TEX throughput above 99\%
+and DRAM throughput below 4\%, this indicates that delivering fragment data
+through L1 limits the kernel while the tensor pipe is mostly idle. The warp is
+the unit of both work and MMA here, so regrouping warps into blocks does not
+reduce any loads. Nsight Compute also marks 50\% of the kernel's global memory
+sectors as excessive, which points to the fragment load pattern.
+
+\subsection{Accuracy}
+
+We report the maximum error relative to the largest reference entry,
+$\max|C-C_\mathrm{ref}|/\max|C_\mathrm{ref}|$, and the maximum and mean
+elementwise relative errors.
+
+\begin{center}
+\small
+\reporttable{Errors against the FP64 reference for $1024\times2048\times1024$.}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Kernel & Max relative & Elementwise max & Elementwise mean \\
+\midrule
+\texttt{gemm()}, FP32          & $2.87\times10^{-6}$ & $3.13\times10^{-6}$ & $4.79\times10^{-7}$ \\
+\texttt{wmma\_gemm()}, FP16/FP32 & $4.41\times10^{-5}$ & $4.77\times10^{-5}$ & $1.18\times10^{-5}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Square matrices}
+
+\begin{center}
+\small
+\reporttable{Runtime in ms for $N\times N$ matrices. ``+ conv.'' adds the double-to-FP16 conversion.}
+\begin{tabular}{@{}rrrrrrr@{}}
+\toprule
+$N$ & CPU & \texttt{gemm()} & \texttt{tiled\_gemm()} & WMMA & WMMA + conv.
+  & \texttt{gemm()}/WMMA \\
+\midrule
+512   &      37.65 &   0.428 &   0.446 &   0.084 &   0.101 & $5.11\times$ \\
+1,024 &     292.27 &   3.254 &   3.481 &   0.644 &   0.718 & $5.05\times$ \\
+2,048 &   2,329.00 &  26.421 &  28.916 &   4.982 &   5.252 & $5.30\times$ \\
+4,096 &  38,785.59 & 210.784 & 232.739 &  38.844 &  39.906 & $5.43\times$ \\
+8,192 & 414,353.33 & 1,696.486 & 1,879.092 & 305.032 & 309.250 & $5.56\times$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+\includegraphics[width=\linewidth]{figures/wmma_runtime.pdf}
+\reportfigure{Runtime of the CPU reference and the GPU kernels. Host--device
+transfers are excluded.}
+\end{center}
+
+Tensor Cores gave a speedup of 5.05--5.56$\times$ over FP32 \texttt{gemm()}.
+At $N=8192$, \texttt{wmma\_gemm()} sustained 3.60~TFLOP/s and \texttt{gemm()}
+0.65~TFLOP/s, counting $2N^3$ operations. Converting the inputs is a quadratic
+cost, so its share of the combined WMMA and conversion time falls from 17\% at
+$N=512$ to 1.4\% at 8192. The speedup over the CPU grew from $449\times$ to $1358\times$. The CPU
+figure is single-threaded FP64, so it mixes hardware and precision
+differences. Its time grew by $16.7\times$ from 2048 to 4096 for $8\times$ the
+arithmetic, probably because the matrices no longer fit well in cache. The
+tiled FP32 kernel remained slower than the basic one, as in Assignment~2.
+
+\begin{center}
+\small
+\reporttable{Errors for the square cases. Both FP32 kernels gave identical errors.}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{FP32 kernels} & \multicolumn{3}{c}{\texttt{wmma\_gemm()}} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-6}
+$N$ & Max rel. & Elem. mean & Max rel. & Elem. max & Elem. mean \\
+\midrule
+512   & $1.27\times10^{-6}$ & $2.44\times10^{-7}$ & $6.15\times10^{-5}$ & $7.66\times10^{-5}$ & $1.27\times10^{-5}$ \\
+1,024 & $1.84\times10^{-6}$ & $3.41\times10^{-7}$ & $5.27\times10^{-5}$ & $6.03\times10^{-5}$ & $9.78\times10^{-6}$ \\
+2,048 & $2.95\times10^{-6}$ & $4.79\times10^{-7}$ & $4.56\times10^{-5}$ & $4.91\times10^{-5}$ & $1.19\times10^{-5}$ \\
+4,096 & $4.49\times10^{-6}$ & $6.73\times10^{-7}$ & $4.84\times10^{-5}$ & $5.19\times10^{-5}$ & $2.34\times10^{-5}$ \\
+8,192 & $6.27\times10^{-6}$ & $9.49\times10^{-7}$ & $6.55\times10^{-5}$ & $6.98\times10^{-5}$ & $4.76\times10^{-5}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The WMMA mean error roughly doubles with $N$ from 2048 upward and approaches
+the maximum at 8192, which suggests a one-sided error. To separate the sources
+we replayed 3,000 sampled entries per size on the CPU
+(\texttt{Bonus/error\_model.cpp}). Rounding only the inputs to FP16 gives a
+mean error that \emph{falls} with $N$, because those rounding errors partly
+cancel. Adding FP32 accumulation that rounds toward zero reproduces the growth.
+Fasi et al.\footnote{M.~Fasi, N.~J.~Higham, M.~Mikaitis and S.~Pranesh,
+``Numerical behavior of NVIDIA tensor cores,'' \emph{PeerJ Computer Science}
+7:e330, 2021.} found round-toward-zero accumulation on V100, T4 and A100
+Tensor Cores; they did not test the H100. In the model below we chose one
+truncating addition per four products to fit the measurements, so it is a
+consistency check, not a description of the hardware.
+
+\begin{center}
+\small
+\reporttable{Mean elementwise relative error: GPU measurement and CPU replay.}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+$N$ & Replay: FP16 inputs only & Replay: with truncation & GPU measured \\
+\midrule
+512   & $1.26\times10^{-5}$ & $1.27\times10^{-5}$ & $1.27\times10^{-5}$ \\
+1,024 & $8.68\times10^{-6}$ & $9.55\times10^{-6}$ & $9.78\times10^{-6}$ \\
+2,048 & $6.12\times10^{-6}$ & $1.07\times10^{-5}$ & $1.19\times10^{-5}$ \\
+4,096 & $4.20\times10^{-6}$ & $2.04\times10^{-5}$ & $2.34\times10^{-5}$ \\
+8,192 & $3.07\times10^{-6}$ & $4.09\times10^{-5}$ & $4.76\times10^{-5}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Overall WMMA kept the largest error below $7\times10^{-5}$ relative to the
+largest entry, about 10--50 times the FP32 kernels' error. A next optimization
+would let each warp compute a $32\times32$ tile with two $A$ and two $B$
+fragments, reusing each loaded fragment in two MMAs and halving the loads per
+operation. We have not measured it.
 
 \end{document}
