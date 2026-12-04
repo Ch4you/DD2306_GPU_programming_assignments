@@ -1,0 +1,17 @@
+Matrix multiplication: A(2048 x 2048) * B(2048 x 2048) = C(2048 x 2048)
+WMMA fragments: A 16x16 FP16, B 16x16 FP16, accumulator 16x16 FP32 (M=N=K=16)
+Warps (C tiles) 16384, each with 3 fragments = 49152 fragment objects
+A loads 2097152, B loads 2097152, mma_sync calls 2097152, accumulator stores 16384
+cpu_fp64       threads/block    0:    2329.0032 ms
+CSV,2048,2048,2048,cpu_fp64,0,2329.003192,nan,nan,nan
+convert_fp32   threads/block  256:       0.3038 ms
+CSV,2048,2048,2048,convert_fp32,256,0.303808,nan,nan,nan
+convert_fp16   threads/block  256:       0.2703 ms
+CSV,2048,2048,2048,convert_fp16,256,0.270304,nan,nan,nan
+gemm           threads/block  256:      26.4212 ms   max rel err 2.955e-06   elementwise max 3.197e-06 mean 4.788e-07
+CSV,2048,2048,2048,gemm,256,26.421216,2.954695e-06,3.196642e-06,4.788263e-07
+tiled_gemm     threads/block 1024:      28.9164 ms   max rel err 2.955e-06   elementwise max 3.197e-06 mean 4.788e-07
+CSV,2048,2048,2048,tiled_gemm,1024,28.916384,2.954695e-06,3.196642e-06,4.788263e-07
+wmma_gemm      threads/block  256:       4.9820 ms   max rel err 4.563e-05   elementwise max 4.914e-05 mean 1.189e-05
+CSV,2048,2048,2048,wmma_gemm,256,4.982048,4.563483e-05,4.914082e-05,1.188854e-05
+All result checks PASSED

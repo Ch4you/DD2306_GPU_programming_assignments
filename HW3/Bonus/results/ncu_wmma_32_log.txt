@@ -1,0 +1,21 @@
+==WARNING== Note: Running with unmodified GPU clocks. If not controlled otherwise, profiling results may be inconsistent.
+==PROF== Connected to process 444 (/home/jovyan/DD2306_GPU_programming_assignments/HW3/Bonus/results/wmma_gemm)
+Matrix multiplication: A(1024 x 2048) * B(2048 x 1024) = C(1024 x 1024)
+WMMA fragments: A 16x16 FP16, B 16x16 FP16, accumulator 16x16 FP32 (M=N=K=16)
+Warps (C tiles) 4096, each with 3 fragments = 12288 fragment objects
+A loads 524288, B loads 524288, mma_sync calls 524288, accumulator stores 4096
+convert_fp32   threads/block  256:      -1.0000 ms
+CSV,1024,2048,1024,convert_fp32,256,-1.000000,nan,nan,nan
+convert_fp16   threads/block  256:      -1.0000 ms
+CSV,1024,2048,1024,convert_fp16,256,-1.000000,nan,nan,nan
+gemm           threads/block  256:      -1.0000 ms
+CSV,1024,2048,1024,gemm,256,-1.000000,nan,nan,nan
+tiled_gemm     threads/block 1024:      -1.0000 ms
+CSV,1024,2048,1024,tiled_gemm,1024,-1.000000,nan,nan,nan
+==WARNING== Unable to access the following 14 metrics: ctc__rx_bytes_data_user.sum, ctc__rx_bytes_data_user.sum.pct_of_peak_sustained_elapsed, ctc__rx_bytes_data_user.sum.per_second, ctc__tx_bytes_data_user.sum, ctc__tx_bytes_data_user.sum.pct_of_peak_sustained_elapsed, ctc__tx_bytes_data_user.sum.per_second, pcie__read_bytes.avg.per_second, pcie__read_bytes.max.per_second, pcie__read_bytes.min.per_second, pcie__read_bytes.sum.per_second, pcie__write_bytes.avg.per_second, pcie__write_bytes.max.per_second, pcie__write_bytes.min.per_second, pcie__write_bytes.sum.per_second. If profiling on a MIG instance, it is not possible to collect metrics from GPU units that are shared with other MIG instances.
+
+==PROF== Profiling "wmma_gemm": 0%....50%....100% - 37 passes
+wmma_gemm      threads/block   32:      -1.0000 ms
+CSV,1024,2048,1024,wmma_gemm,32,-1.000000,nan,nan,nan
+==PROF== Disconnected from process 444
+==PROF== Report: /home/jovyan/DD2306_GPU_programming_assignments/HW3/Bonus/results/ncu_wmma_32.ncu-rep

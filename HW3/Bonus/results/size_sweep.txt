@@ -1,0 +1,85 @@
+Matrix multiplication: A(512 x 512) * B(512 x 512) = C(512 x 512)
+WMMA fragments: A 16x16 FP16, B 16x16 FP16, accumulator 16x16 FP32 (M=N=K=16)
+Warps (C tiles) 1024, each with 3 fragments = 3072 fragment objects
+A loads 32768, B loads 32768, mma_sync calls 32768, accumulator stores 1024
+cpu_fp64       threads/block    0:      37.6469 ms
+CSV,512,512,512,cpu_fp64,0,37.646915,nan,nan,nan
+convert_fp32   threads/block  256:       0.0172 ms
+CSV,512,512,512,convert_fp32,256,0.017152,nan,nan,nan
+convert_fp16   threads/block  256:       0.0168 ms
+CSV,512,512,512,convert_fp16,256,0.016848,nan,nan,nan
+gemm           threads/block  256:       0.4278 ms   max rel err 1.272e-06   elementwise max 1.462e-06 mean 2.438e-07
+CSV,512,512,512,gemm,256,0.427808,1.271626e-06,1.462004e-06,2.438427e-07
+tiled_gemm     threads/block 1024:       0.4455 ms   max rel err 1.272e-06   elementwise max 1.462e-06 mean 2.438e-07
+CSV,512,512,512,tiled_gemm,1024,0.445504,1.271626e-06,1.462004e-06,2.438427e-07
+wmma_gemm      threads/block  256:       0.0838 ms   max rel err 6.147e-05   elementwise max 7.658e-05 mean 1.267e-05
+CSV,512,512,512,wmma_gemm,256,0.083760,6.146841e-05,7.657654e-05,1.266580e-05
+All result checks PASSED
+Matrix multiplication: A(1024 x 1024) * B(1024 x 1024) = C(1024 x 1024)
+WMMA fragments: A 16x16 FP16, B 16x16 FP16, accumulator 16x16 FP32 (M=N=K=16)
+Warps (C tiles) 4096, each with 3 fragments = 12288 fragment objects
+A loads 262144, B loads 262144, mma_sync calls 262144, accumulator stores 4096
+cpu_fp64       threads/block    0:     292.2745 ms
+CSV,1024,1024,1024,cpu_fp64,0,292.274544,nan,nan,nan
+convert_fp32   threads/block  256:       0.0817 ms
+CSV,1024,1024,1024,convert_fp32,256,0.081728,nan,nan,nan
+convert_fp16   threads/block  256:       0.0734 ms
+CSV,1024,1024,1024,convert_fp16,256,0.073424,nan,nan,nan
+gemm           threads/block  256:       3.2536 ms   max rel err 1.842e-06   elementwise max 2.144e-06 mean 3.407e-07
+CSV,1024,1024,1024,gemm,256,3.253616,1.841815e-06,2.143875e-06,3.406877e-07
+tiled_gemm     threads/block 1024:       3.4809 ms   max rel err 1.842e-06   elementwise max 2.144e-06 mean 3.407e-07
+CSV,1024,1024,1024,tiled_gemm,1024,3.480912,1.841815e-06,2.143875e-06,3.406877e-07
+wmma_gemm      threads/block  256:       0.6444 ms   max rel err 5.268e-05   elementwise max 6.034e-05 mean 9.781e-06
+CSV,1024,1024,1024,wmma_gemm,256,0.644416,5.267743e-05,6.033807e-05,9.780916e-06
+All result checks PASSED
+Matrix multiplication: A(2048 x 2048) * B(2048 x 2048) = C(2048 x 2048)
+WMMA fragments: A 16x16 FP16, B 16x16 FP16, accumulator 16x16 FP32 (M=N=K=16)
+Warps (C tiles) 16384, each with 3 fragments = 49152 fragment objects
+A loads 2097152, B loads 2097152, mma_sync calls 2097152, accumulator stores 16384
+cpu_fp64       threads/block    0:    2329.0032 ms
+CSV,2048,2048,2048,cpu_fp64,0,2329.003192,nan,nan,nan
+convert_fp32   threads/block  256:       0.3038 ms
+CSV,2048,2048,2048,convert_fp32,256,0.303808,nan,nan,nan
+convert_fp16   threads/block  256:       0.2703 ms
+CSV,2048,2048,2048,convert_fp16,256,0.270304,nan,nan,nan
+gemm           threads/block  256:      26.4212 ms   max rel err 2.955e-06   elementwise max 3.197e-06 mean 4.788e-07
+CSV,2048,2048,2048,gemm,256,26.421216,2.954695e-06,3.196642e-06,4.788263e-07
+tiled_gemm     threads/block 1024:      28.9164 ms   max rel err 2.955e-06   elementwise max 3.197e-06 mean 4.788e-07
+CSV,2048,2048,2048,tiled_gemm,1024,28.916384,2.954695e-06,3.196642e-06,4.788263e-07
+wmma_gemm      threads/block  256:       4.9820 ms   max rel err 4.563e-05   elementwise max 4.914e-05 mean 1.189e-05
+CSV,2048,2048,2048,wmma_gemm,256,4.982048,4.563483e-05,4.914082e-05,1.188854e-05
+All result checks PASSED
+Matrix multiplication: A(4096 x 4096) * B(4096 x 4096) = C(4096 x 4096)
+WMMA fragments: A 16x16 FP16, B 16x16 FP16, accumulator 16x16 FP32 (M=N=K=16)
+Warps (C tiles) 65536, each with 3 fragments = 196608 fragment objects
+A loads 16777216, B loads 16777216, mma_sync calls 16777216, accumulator stores 65536
+cpu_fp64       threads/block    0:   38785.5893 ms
+CSV,4096,4096,4096,cpu_fp64,0,38785.589344,nan,nan,nan
+convert_fp32   threads/block  256:       1.1910 ms
+CSV,4096,4096,4096,convert_fp32,256,1.191008,nan,nan,nan
+convert_fp16   threads/block  256:       1.0613 ms
+CSV,4096,4096,4096,convert_fp16,256,1.061312,nan,nan,nan
+gemm           threads/block  256:     210.7836 ms   max rel err 4.490e-06   elementwise max 4.760e-06 mean 6.734e-07
+CSV,4096,4096,4096,gemm,256,210.783615,4.490231e-06,4.759642e-06,6.734237e-07
+tiled_gemm     threads/block 1024:     232.7388 ms   max rel err 4.490e-06   elementwise max 4.760e-06 mean 6.734e-07
+CSV,4096,4096,4096,tiled_gemm,1024,232.738785,4.490231e-06,4.759642e-06,6.734237e-07
+wmma_gemm      threads/block  256:      38.8442 ms   max rel err 4.837e-05   elementwise max 5.189e-05 mean 2.345e-05
+CSV,4096,4096,4096,wmma_gemm,256,38.844223,4.836827e-05,5.189354e-05,2.344744e-05
+All result checks PASSED
+Matrix multiplication: A(8192 x 8192) * B(8192 x 8192) = C(8192 x 8192)
+WMMA fragments: A 16x16 FP16, B 16x16 FP16, accumulator 16x16 FP32 (M=N=K=16)
+Warps (C tiles) 262144, each with 3 fragments = 786432 fragment objects
+A loads 134217728, B loads 134217728, mma_sync calls 134217728, accumulator stores 262144
+cpu_fp64       threads/block    0:  414353.3342 ms
+CSV,8192,8192,8192,cpu_fp64,0,414353.334158,nan,nan,nan
+convert_fp32   threads/block  256:       4.7431 ms
+CSV,8192,8192,8192,convert_fp32,256,4.743136,nan,nan,nan
+convert_fp16   threads/block  256:       4.2180 ms
+CSV,8192,8192,8192,convert_fp16,256,4.217984,nan,nan,nan
+gemm           threads/block  256:    1696.4861 ms   max rel err 6.273e-06   elementwise max 6.535e-06 mean 9.488e-07
+CSV,8192,8192,8192,gemm,256,1696.486084,6.273377e-06,6.534773e-06,9.488305e-07
+tiled_gemm     threads/block 1024:    1879.0917 ms   max rel err 6.273e-06   elementwise max 6.535e-06 mean 9.488e-07
+CSV,8192,8192,8192,tiled_gemm,1024,1879.091675,6.273377e-06,6.534773e-06,9.488305e-07
+wmma_gemm      threads/block  256:     305.0319 ms   max rel err 6.552e-05   elementwise max 6.975e-05 mean 4.758e-05
+CSV,8192,8192,8192,wmma_gemm,256,305.031891,6.551712e-05,6.975241e-05,4.758325e-05
+All result checks PASSED
