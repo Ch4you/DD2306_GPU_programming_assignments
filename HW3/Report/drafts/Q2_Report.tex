@@ -1,0 +1,133 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,booktabs,graphicx}
+\usepackage{xcolor}
+
+\definecolor{navy}{HTML}{205C91}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\newcommand{\microseconds}{\ensuremath{\mu\mathrm{s}}}
+
+\begin{document}
+
+{\large\color{navy} DD2360 Applied GPU Programming\par}
+\vspace{4pt}
+{\LARGE\bfseries Assignment 3 --- Question 2\par}
+\vspace{2pt}
+{\large Floating-point reduction\par}
+\vspace{5pt}
+{\color{navy}\hrule}
+
+\section{Implementation and validation}
+
+The completed course template, \texttt{hw3\_reduction.cu}, sums
+32-bit floating-point inputs. The host generates uniform samples in
+$[0,1)$ with a fixed MT19937 seed and sums them sequentially in double
+precision for reference. On the GPU, each thread accumulates a grid-stride
+subset in single precision, then the block combines its thread sums.
+A block issues one global \texttt{atomicAdd}. Threads with no elements
+contribute zero, so the input length need not be a multiple of the
+block size. All 20 benchmark cases passed validation. The largest relative sum error recorded in the benchmark output was
+$3.32\times10^{-7}$.
+
+The baseline reduces 256 partial sums in shared memory using a binary
+tree with a block-wide barrier after the initial store and after each of
+the eight reduction stages. The optimized kernel uses warp shuffles and
+stores eight warp totals in shared memory. After one block-wide barrier,
+the first warp reduces these eight values. The optimization reduces
+shared-memory traffic and synchronization while keeping the same launch
+geometry and atomic count.
+
+\section{Timing on the school GPU}
+
+The NVIDIA H100 MIG \texttt{1g.10gb} instance had 16 SMs. Both variants
+used 256 threads per block and a grid of $\min(\lceil N/256\rceil,128)$
+blocks. Each result is the median of 30 measurements. The device interval
+includes zeroing the output and running the kernel on resident data.
+The transfer-inclusive interval also includes copying the input to the
+GPU and the result back to the CPU. Allocation and input generation
+are outside the timed intervals.
+
+\begin{center}
+\small
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+& & \multicolumn{2}{c}{GPU device (\microseconds)}
+  & \multicolumn{2}{c}{GPU with transfers (\microseconds)} \\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+Input size & CPU (\microseconds) & Shared & Warp & Shared & Warp \\
+\midrule
+512     &   0.2830 & 5.776 & 5.888 & 14.3750 & 14.2950 \\
+1,024   &   0.5530 & 6.128 & 5.856 & 14.6595 & 14.4180 \\
+2,048   &   1.0920 & 6.080 & 5.696 & 15.4860 & 15.1640 \\
+4,096   &   2.1710 & 6.048 & 5.760 & 17.2955 & 16.7590 \\
+8,192   &   4.3300 & 6.160 & 5.856 & 26.6620 & 26.6130 \\
+16,384  &   8.6480 & 6.208 & 6.064 & 31.7265 & 31.7455 \\
+32,768  &  17.2850 & 6.832 & 5.824 & 37.8885 & 37.8595 \\
+65,536  &  34.5500 & 7.040 & 6.112 & 45.0300 & 44.0005 \\
+131,072 &  69.0855 & 7.328 & 6.384 & 60.3840 & 58.3560 \\
+262,144 & 138.1490 & 8.048 & 7.120 & 94.1825 & 93.1675 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+CPU timings are from the warp benchmark runs. The warp variant had a
+lower device median at nine of ten sizes. At $N=512$ its device median
+was slightly higher (5.888 versus 5.776 \microseconds). At the largest
+size it was $1.13\times$ as fast as the shared baseline.
+
+\newpage
+\section{CPU and GPU speedup}
+
+\begin{center}
+\includegraphics[width=.90\linewidth]{figures/reduction_timings.pdf}
+\par\small Figure 1. Median CPU and GPU runtimes. The vertical axis uses a log scale.
+\end{center}
+
+The CPU was faster at small sizes, where GPU launch and reset overhead
+weigh heavily. The warp variant first beat the CPU at $N=16{,}384$ with
+resident data and at $N=131{,}072$ including transfers. At $N=262{,}144$,
+the corresponding speedups were $19.40\times$ and $1.48\times$.
+
+\section{Memory traffic and atomics}
+
+For $N$ input elements and $G$ blocks, both kernels perform $N$ global
+input reads and $G$ atomic read-modify-writes to the output, one per
+block. This gives $N+G$ logical reads and $G$ logical writes for the
+kernel. Resetting the output adds one device write. Including the
+host-to-device input copy and the device-to-host result copy gives
+$N+G+1$ reads and $N+G+1$ writes on the device side for one complete
+run. These counts describe 32-bit values and atomic updates at the
+algorithm level. At the largest size there are 128 global atomics.
+The baseline uses 1,024 bytes of static shared memory per block and
+the warp variant uses 32 bytes per block. Both have zero dynamic
+shared allocation.
+
+\section{Nsight Compute profiling}
+
+At the largest size ($N=262{,}144$), one timed launch of
+\texttt{reduction\_warp\_kernel} was profiled after skipping the warm-up.
+The launch used 128 blocks and 256 threads per block. Clock locking
+was disabled with \texttt{--clock-control none}.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+Metric & Value \\
+\midrule
+Shared Memory Configuration Size & 32.77 Kbyte \\
+Achieved Occupancy & $90.81\%$ \\
+Theoretical Occupancy & $100\%$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+With high achieved occupancy and 128 atomic updates to one address, a
+follow-up would write one partial per block and reduce those partials
+in a second kernel. Time both passes to see whether removing atomic
+contention offsets the extra launch and memory traffic.
+
+\end{document}

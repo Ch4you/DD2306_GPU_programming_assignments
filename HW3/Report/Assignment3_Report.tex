@@ -1,0 +1,423 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,booktabs,graphicx}
+\usepackage{xcolor}
+
+\definecolor{navy}{HTML}{205C91}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\abovecaptionskip}{5pt}
+\newcommand{\microseconds}{\ensuremath{\mu\mathrm{s}}}
+\newcommand{\reportfigure}[1]{%
+  \par\small\refstepcounter{figure}\textbf{Figure~\thefigure.} #1\par}
+\newcommand{\reporttable}[1]{%
+  \par\refstepcounter{table}\textbf{Table~\thetable.} #1\par\smallskip}
+
+\begin{document}
+
+{\large\color{navy} DD2360 Applied GPU Programming\par}
+\vspace{4pt}
+{\LARGE\bfseries Assignment 3\par}
+\vspace{6pt}
+{\color{navy}\hrule}
+
+\section{Shared-memory histogram and atomics}
+
+\subsection{Implementation and validation}
+
+The completed course template, \texttt{hw3\_histogram.cu}, computes a
+4,096-bin histogram of integer inputs in
+$[0,4095]$. Each bin is a 32-bit unsigned counter, and the reported count is
+$\min(c,127)$. A CPU reference checks every bin after each benchmark run.
+
+The \textbf{global} baseline uses a grid-stride loop and performs one global
+atomic increment per element. The \textbf{shared} implementation gives each
+block a private 4,096-bin histogram. Threads cooperatively clear it, update it
+with shared-memory atomics, and merge its nonzero bins with global atomics.
+Block-wide barriers separate these phases in \texttt{histogram\_kernel}.
+Both versions use \texttt{convert\_kernel} to apply saturation.
+
+The tested inputs were uniform pseudorandom bins (MT19937 seed 2360) and
+single-bin inputs (all values equal to zero). Uniform input exercises the
+full input range, and the single-bin case concentrates atomic contention
+on one counter.
+
+\subsection{Timing on the school GPU}
+
+Tests ran on an NVIDIA H100 80GB HBM3 MIG \texttt{1g.10gb} instance with
+16 SMs and a CUDA 12.5 build targeting \texttt{sm\_90}. CUDA events timed
+GPU bin clearing, histogramming, and saturation after one warm-up. Input
+and output transfers are outside the timed interval. Each value is the
+median of 30 measurements recorded in \texttt{timings.txt}. All 16 cases
+passed CPU validation. Speedup is the global median divided by the shared
+median.
+
+\begin{center}
+\small
+\reporttable{Histogram benchmark medians and shared-memory speedup.}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Distribution & Input size & Global (\microseconds) & Shared (\microseconds)
+    & Speedup \\
+\midrule
+Uniform    &      1,024 &   8.464 & 10.112 & $0.84\times$ \\
+Uniform    &     10,240 &   9.008 & 10.496 & $0.86\times$ \\
+Uniform    &    102,400 &  18.160 & 15.392 & $1.18\times$ \\
+Uniform    &  1,024,000 & 111.184 & 21.712 & $5.12\times$ \\
+\addlinespace
+Single-bin &      1,024 &   8.672 &  9.872 & $0.88\times$ \\
+Single-bin &     10,240 &  15.600 & 10.192 & $1.53\times$ \\
+Single-bin &    102,400 &  83.280 & 12.480 & $6.67\times$ \\
+Single-bin &  1,024,000 & 758.816 & 17.136 & $44.28\times$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Privatizing the histogram increased runtime for both distributions at
+$N=1024$ and for uniform input at $N=10{,}240$. Clearing and scanning
+4,096 local bins and synchronizing twice add fixed work per block.
+Uniform values spread atomics across many addresses, and the shared
+variant reached $5.12\times$ speedup at the largest size. With single-bin
+input, all baseline atomics compete for one global address. Privatization
+moves that contention to each block's shared-memory counter and leaves
+one global atomic per block. The shared variant was faster from
+$N=10{,}240$ onward for single-bin input and reached $44.28\times$
+speedup at the largest size.
+
+\newpage
+\subsection{Histogram outputs}
+
+Each panel shows the shared implementation's saturated count for every bin
+on the full range 0--4095. The histogram launch configuration appears in
+each panel. The separate saturation launch uses 16 blocks of 256 threads
+in all cases.
+
+\begin{center}
+\includegraphics[width=\linewidth]{figures/histogram_uniform.pdf}
+\reportfigure{Uniform input. The vertical scale varies by input size.
+At $N=1{,}024{,}000$, every bin reaches the cap of 127.}
+\end{center}
+
+\begin{center}
+\includegraphics[width=\linewidth]{figures/histogram_single-bin.pdf}
+\reportfigure{Single-bin input. Bin 0 reaches 127 at every size and
+all other bins have count zero.}
+\end{center}
+
+\newpage
+\subsection{Memory traffic and atomic operations}
+
+Let $N$ be the input length, $K=4096$ the number of bins, and $G$ the
+number of histogram blocks. Let $M=\sum_{g=0}^{G-1} d_g$, where $d_g$
+is the number of distinct input values assigned to block $g$. The shared
+variant merges only nonzero local counters and therefore makes $M$ global
+atomic updates.
+
+The counts below refer to one device-side histogram run, including reset
+and saturation. Each global atomic update counts as one logical read and
+one logical write of the target counter. These are algorithm-level counts
+of 32-bit elements. Actual hardware transactions depend on coalescing,
+caching and atomic handling.
+
+\begin{center}
+\small
+\reporttable{Logical global memory accesses and atomic counts per histogram run.}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Operation & Global variant & Shared variant \\
+\midrule
+Global reads & $N$ input $+\,N$ atomic $+\,K$ saturation
+             & $N$ input $+\,M$ atomic $+\,K$ saturation \\
+Global writes & $K$ clear $+\,N$ atomic $+\,K$ saturation
+              & $K$ clear $+\,M$ atomic $+\,K$ saturation \\
+Total global accesses & $3N+3K$ & $N+2M+3K$ \\
+Global atomic updates & $N$ & $M$ \\
+Shared atomic updates & $0$ & $N$ \\
+Total atomic updates & $N$ & $N+M$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+For the uniform inputs, replaying the seeded input and grid-stride
+assignment gives $M=985$, $9{,}919$, $92{,}944$ and $449{,}792$ in order
+of increasing $N$. For single-bin inputs every block receives data and
+$M=G$, so the corresponding values are $4$, $40$, $128$ and $128$.
+For example, the shared variant at $N=1024$ with uniform input uses
+6,105 global reads, 9,177 global writes and 2,009 atomic updates in
+total, including 1,024 shared atomic updates.
+
+The shared kernel declares $K\times 4=16{,}384$ bytes (16 KiB) of static
+shared memory per block. There is no dynamic shared allocation. The global
+histogram and saturation kernels declare no shared arrays.
+
+\subsection{Nsight Compute profiling}
+
+For uniform input at $N=1024$, Nsight Compute collected the
+\texttt{LaunchStats} and \texttt{Occupancy} sections from one launch of
+\texttt{histogram\_kernel}, a grid of 4 blocks with 256 threads per block.
+The run used \texttt{--clock-control none}, so GPU clocks remained
+unfixed. The metrics are recorded in \texttt{profile.txt}.
+
+\begin{center}
+\small
+\reporttable{Histogram profiling at $N=1024$.}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Metric & Value \\
+\midrule
+Shared Memory Configuration Size & 167.94 Kbyte \\
+Achieved Occupancy & $12.43\%$ \\
+Theoretical Occupancy & $100\%$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The configuration size describes the configured shared-memory capacity,
+while the kernel declares 16 KiB per block. The profiled launch had only
+four blocks for 16 SMs. A follow-up test would use 64 threads per block
+and 16 blocks for $N=1024$ so that more SMs can participate. This also
+quadruples the number of block-private histograms, so the test should
+compare both achieved occupancy and unprofiled median runtime.
+
+\clearpage
+\section{Floating-point reduction}
+
+\subsection{Implementation and validation}
+
+The completed course template, \texttt{hw3\_reduction.cu}, sums
+32-bit floating-point inputs. The host generates uniform samples in
+$[0,1)$ with a fixed MT19937 seed and sums them sequentially in double
+precision for reference. On the GPU, each thread accumulates a grid-stride
+subset in single precision, then the block combines its thread sums.
+A block issues one global \texttt{atomicAdd}. Threads with no elements
+contribute zero, so the input length need not be a multiple of the
+block size. All 20 benchmark cases passed validation. The largest relative sum error recorded in the benchmark output was
+$3.32\times10^{-7}$.
+
+The baseline reduces 256 partial sums in shared memory using a binary
+tree with a block-wide barrier after the initial store and after each of
+the eight reduction stages. The optimized kernel uses warp shuffles and
+stores eight warp totals in shared memory. After one block-wide barrier,
+the first warp reduces these eight values. The optimization reduces
+shared-memory traffic and synchronization while keeping the same launch
+geometry and atomic count.
+
+\subsection{Timing on the school GPU}
+
+The NVIDIA H100 MIG \texttt{1g.10gb} instance had 16 SMs. Both variants
+used 256 threads per block and a grid of $\min(\lceil N/256\rceil,128)$
+blocks. Each result is the median of 30 measurements. The device interval
+includes zeroing the output and running the kernel on resident data.
+The transfer-inclusive interval also includes copying the input to the
+GPU and the result back to the CPU. Allocation and input generation
+are outside the timed intervals.
+
+\begin{center}
+\small
+\reporttable{Reduction benchmark medians.}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+& & \multicolumn{2}{c}{GPU device (\microseconds)}
+  & \multicolumn{2}{c}{GPU with transfers (\microseconds)} \\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+Input size & CPU (\microseconds) & Shared & Warp & Shared & Warp \\
+\midrule
+512     &   0.2830 & 5.776 & 5.888 & 14.3750 & 14.2950 \\
+1,024   &   0.5530 & 6.128 & 5.856 & 14.6595 & 14.4180 \\
+2,048   &   1.0920 & 6.080 & 5.696 & 15.4860 & 15.1640 \\
+4,096   &   2.1710 & 6.048 & 5.760 & 17.2955 & 16.7590 \\
+8,192   &   4.3300 & 6.160 & 5.856 & 26.6620 & 26.6130 \\
+16,384  &   8.6480 & 6.208 & 6.064 & 31.7265 & 31.7455 \\
+32,768  &  17.2850 & 6.832 & 5.824 & 37.8885 & 37.8595 \\
+65,536  &  34.5500 & 7.040 & 6.112 & 45.0300 & 44.0005 \\
+131,072 &  69.0855 & 7.328 & 6.384 & 60.3840 & 58.3560 \\
+262,144 & 138.1490 & 8.048 & 7.120 & 94.1825 & 93.1675 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+CPU timings are from the warp benchmark runs. The warp variant had a
+lower device median at nine of ten sizes. At $N=512$ its device median
+was slightly higher (5.888 versus 5.776 \microseconds). At the largest
+size it was $1.13\times$ as fast as the shared baseline.
+
+\newpage
+\subsection{CPU and GPU speedup}
+
+\begin{center}
+\includegraphics[width=.85\linewidth]{figures/reduction_timings.pdf}
+\reportfigure{Median CPU and GPU runtimes. The vertical axis uses a log scale.}
+\end{center}
+
+The CPU was faster at small sizes, where GPU launch and reset overhead
+weigh heavily. The warp variant first beat the CPU at $N=16{,}384$ with
+resident data and at $N=131{,}072$ including transfers. At $N=262{,}144$,
+the corresponding speedups were $19.40\times$ and $1.48\times$.
+
+\subsection{Memory traffic and atomics}
+
+For $N$ input elements and $G$ blocks, both kernels perform $N$ global
+input reads and $G$ atomic read-modify-writes to the output, one per
+block. This gives $N+G$ logical reads and $G$ logical writes for the
+kernel. Resetting the output adds one device write. Including the
+host-to-device input copy and the device-to-host result copy gives
+$N+G+1$ reads and $N+G+1$ writes on the device side for one complete
+run. These counts describe 32-bit values and atomic updates at the
+algorithm level. At the largest size there are 128 global atomics.
+The baseline uses 1,024 bytes of static shared memory per block and
+the warp variant uses 32 bytes per block. Both have zero dynamic
+shared allocation.
+
+\subsection{Nsight Compute profiling}
+
+At the largest size ($N=262{,}144$), one timed launch of
+\texttt{reduction\_warp\_kernel} was profiled after skipping the warm-up.
+The launch used 128 blocks and 256 threads per block. Clock locking
+was disabled with \texttt{--clock-control none}.
+
+\begin{center}
+\small
+\reporttable{Warp reduction profiling at $N=262{,}144$.}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Metric & Value \\
+\midrule
+Shared Memory Configuration Size & 32.77 Kbyte \\
+Achieved Occupancy & $90.81\%$ \\
+Theoretical Occupancy & $100\%$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+With high achieved occupancy and 128 atomic updates to one address, a
+follow-up would write one partial per block and reduce those partials
+in a second kernel. Time both passes to see whether removing atomic
+contention offsets the extra launch and memory traffic.
+
+\clearpage
+\section{Breadth-first search on CSR graphs}
+
+\subsection{Implementation and correctness}
+
+The supplied \texttt{graph.h} defines two undirected graphs stored in
+compressed sparse row format. Each edge appears in both directions. The
+CPU reference uses a queue. The CUDA version in \texttt{bfs.cu} starts at
+vertex~0 and launches \texttt{bfsLevelKernel} once per nonempty frontier.
+One thread is assigned to each vertex. A thread scans its CSR neighbors
+only when its vertex's level equals the current level.
+
+Several frontier vertices can discover the same neighbor concurrently.
+A device-scope atomic compare-and-exchange claims that neighbor by
+changing its level from $-1$ to the next level. Exactly one claim can
+succeed. Frontier checks also use atomic loads, since another thread
+can update the level they read. A thread that discovers any neighbor
+atomically sets the shared device flag \texttt{changed}. Relaxed atomic
+ordering suffices because the host reads the flag through a blocking
+copy after each launch. This also separates consecutive BFS levels.
+The traversal stops when a launch makes no new discovery.
+
+\subsection{Traversal timing on the school GPU}
+
+Both graphs were run ten times on the school H100 MIG instance.
+The GPU interval spans the level loop, including kernel launches, flag
+resets, and flag copies back to the host. GPU allocation, graph and
+initial-level uploads, and the final level download are outside that
+interval. The CPU timing covers the reference BFS. All runs matched the
+CPU's level for every vertex.
+
+\begin{center}
+\small
+\reporttable{BFS correctness and median traversal time over ten runs.}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Graph & Vertices & Reached & Levels & CPU (ms) & GPU (ms) \\
+\midrule
+\texttt{grid} & 1,048,576 & 1,048,576 & 2,047 & 9.255 & 73.537 \\
+\texttt{rmat} &   262,144 &   174,050 &     5 & 10.656 & 5.980 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The CPU was $7.95\times$ as fast on \texttt{grid}. Its 2,047 levels
+impose repeated launch and flag-copy overhead on the GPU, which also
+checks every vertex at each level. The GPU was $1.78\times$ as fast on
+\texttt{rmat}, where five levels and a much larger peak frontier expose
+more work per launch.
+
+\begin{center}
+\includegraphics[width=.96\linewidth]{figures/bfs_grid.png}
+\reportfigure{School terminal output for \texttt{./bfs grid}.}
+\end{center}
+
+\begin{center}
+\includegraphics[width=.96\linewidth]{figures/bfs_rmat.png}
+\reportfigure{School terminal output for \texttt{./bfs rmat}.}
+\end{center}
+
+\clearpage
+\subsection{Nsight Compute profiling}
+
+We profiled the frontier with the most directed edges to examine each
+graph's busiest neighbor scan. For \texttt{grid} this was level 1023,
+with 1,024 frontier vertices and 4,092 directed edges. For \texttt{rmat}
+it was level 1, with 25,165 frontier vertices and 5,616,312 directed
+edges. Levels start at zero. The launches used 256 threads per block
+and grids of 4,096 blocks for \texttt{grid} and 1,024 blocks for
+\texttt{rmat}.
+
+We compiled for \texttt{sm\_90} with \texttt{-O3 -lineinfo}, filtered
+on \texttt{bfsLevelKernel}, and set \texttt{--launch-skip} to 1023 or 1
+and \texttt{--launch-count} to 1. We used \texttt{--clock-control none}
+on the school GPU and exported the requested counters as raw CSV.
+The durations below are for the selected launches. The traversal
+medians above come from separate unprofiled runs.
+
+\begin{center}
+\small
+\reporttable{Nsight Compute metrics for one BFS launch per graph.}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Metric & \texttt{grid} & \texttt{rmat} \\
+\midrule
+Kernel duration (\microseconds) & 26.944 & 2,844.832 \\
+DRAM bytes read (bytes) & 4,350,720 & 25,585,408 \\
+DRAM throughput (\% of peak) & 38.94 & 2.26 \\
+Global load sectors per request & 3.527 & 3.382 \\
+L2 sector hit rate (\%) & 66.86 & 93.40 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The raw global load sectors per request ratios are $137{,}212/38{,}908$
+for \texttt{grid} and
+$5{,}671{,}196/1{,}676{,}739$ for \texttt{rmat}.
+The profiler counters used for the table were:
+
+{\small
+\begin{tabular}{@{}ll@{}}
+Duration & \texttt{gpu\_\_time\_duration.sum} \\
+DRAM reads & \texttt{dram\_\_bytes\_read.sum} \\
+DRAM throughput & \texttt{dram\_\_throughput.avg.pct\_of\_peak\_sustained\_elapsed} \\
+Load sectors & \texttt{l1tex\_\_t\_sectors\_pipe\_lsu\_mem\_global\_op\_ld.sum} \\
+Load requests & \texttt{l1tex\_\_t\_requests\_pipe\_lsu\_mem\_global\_op\_ld.sum} \\
+L2 sector hit rate & \texttt{lts\_\_t\_sector\_hit\_rate.pct}
+\end{tabular}\par}
+
+\subsection{Optimization opportunities}
+
+For \texttt{grid}, processing an explicit frontier would avoid checking
+1,048,576 vertices per launch when the largest frontier contains only
+1,024. The repeated host round trip is a separate cost to measure if
+the traversal is later moved to the device.
+
+The selected \texttt{rmat} launch scans far more edges and has high
+L2 hit rate alongside low sustained DRAM throughput. A degree-aware
+mapping could split long CSR adjacency lists across a warp or block
+instead of assigning each high-degree vertex to one thread. A follow-up
+profile could test whether that reduces load imbalance and time spent
+waiting on vertex-discovery atomics. The aggregate counters here leave
+the relative contribution of those effects open.
+
+\end{document}

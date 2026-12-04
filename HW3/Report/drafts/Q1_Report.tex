@@ -1,0 +1,177 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,booktabs,graphicx}
+\usepackage{xcolor}
+
+\definecolor{navy}{HTML}{205C91}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\abovecaptionskip}{5pt}
+\newcommand{\microseconds}{\ensuremath{\mu\mathrm{s}}}
+
+\begin{document}
+
+{\large\color{navy} DD2360 Applied GPU Programming\par}
+\vspace{4pt}
+{\LARGE\bfseries Assignment 3 --- Question 1\par}
+\vspace{2pt}
+{\large Shared-memory histogram and atomics\par}
+\vspace{5pt}
+{\color{navy}\hrule}
+
+\section{Implementation and validation}
+
+The completed course template, \texttt{hw3\_histogram.cu}, computes a
+4,096-bin histogram of integer inputs in
+$[0,4095]$. Each bin is a 32-bit unsigned counter, and the reported count is
+$\min(c,127)$. A CPU reference checks every bin after each benchmark run.
+
+The \textbf{global} baseline uses a grid-stride loop and performs one global
+atomic increment per element. The \textbf{shared} implementation gives each
+block a private 4,096-bin histogram. Threads cooperatively clear it, update it
+with shared-memory atomics, and merge its nonzero bins with global atomics.
+Block-wide barriers separate these phases in \texttt{histogram\_kernel}.
+Both versions use \texttt{convert\_kernel} to apply saturation.
+
+The tested inputs were uniform pseudorandom bins (MT19937 seed 2360) and
+single-bin inputs (all values equal to zero). Uniform input exercises the
+full input range, and the single-bin case concentrates atomic contention
+on one counter.
+
+\section{Timing on the school GPU}
+
+Tests ran on an NVIDIA H100 80GB HBM3 MIG \texttt{1g.10gb} instance with
+16 SMs and a CUDA 12.5 build targeting \texttt{sm\_90}. CUDA events timed
+GPU bin clearing, histogramming, and saturation after one warm-up. Input
+and output transfers are outside the timed interval. Each value is the
+median of 30 measurements recorded in \texttt{timings.txt}. All 16 cases
+passed CPU validation. Speedup is the global median divided by the shared
+median.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Distribution & Input size & Global (\microseconds) & Shared (\microseconds)
+    & Speedup \\
+\midrule
+Uniform    &      1,024 &   8.464 & 10.112 & $0.84\times$ \\
+Uniform    &     10,240 &   9.008 & 10.496 & $0.86\times$ \\
+Uniform    &    102,400 &  18.160 & 15.392 & $1.18\times$ \\
+Uniform    &  1,024,000 & 111.184 & 21.712 & $5.12\times$ \\
+\addlinespace
+Single-bin &      1,024 &   8.672 &  9.872 & $0.88\times$ \\
+Single-bin &     10,240 &  15.600 & 10.192 & $1.53\times$ \\
+Single-bin &    102,400 &  83.280 & 12.480 & $6.67\times$ \\
+Single-bin &  1,024,000 & 758.816 & 17.136 & $44.28\times$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Privatizing the histogram increased runtime for both distributions at
+$N=1024$ and for uniform input at $N=10{,}240$. Clearing and scanning
+4,096 local bins and synchronizing twice add fixed work per block.
+Uniform values spread atomics across many addresses, and the shared
+variant reached $5.12\times$ speedup at the largest size. With single-bin
+input, all baseline atomics compete for one global address. Privatization
+moves that contention to each block's shared-memory counter and leaves
+one global atomic per block. The shared variant was faster from
+$N=10{,}240$ onward for single-bin input and reached $44.28\times$
+speedup at the largest size.
+
+\newpage
+\section{Histogram outputs}
+
+Each panel shows the shared implementation's saturated count for every bin
+on the full range 0--4095. The histogram launch configuration appears in
+each panel. The separate saturation launch uses 16 blocks of 256 threads
+in all cases.
+
+\begin{center}
+\includegraphics[width=\linewidth]{figures/histogram_uniform.pdf}
+\par\small Figure 1. Uniform input. The vertical scale varies by input size.
+At $N=1{,}024{,}000$, every bin reaches the cap of 127.
+\end{center}
+
+\begin{center}
+\includegraphics[width=\linewidth]{figures/histogram_single-bin.pdf}
+\par\small Figure 2. Single-bin input. Bin 0 reaches 127 at every size and
+all other bins have count zero.
+\end{center}
+
+\newpage
+\section{Memory traffic and atomic operations}
+
+Let $N$ be the input length, $K=4096$ the number of bins, and $G$ the
+number of histogram blocks. Let $M=\sum_{g=0}^{G-1} d_g$, where $d_g$
+is the number of distinct input values assigned to block $g$. The shared
+variant merges only nonzero local counters and therefore makes $M$ global
+atomic updates.
+
+The counts below refer to one device-side histogram run, including reset
+and saturation. Each global atomic update counts as one logical read and
+one logical write of the target counter. These are algorithm-level counts
+of 32-bit elements. Actual hardware transactions depend on coalescing,
+caching and atomic handling.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Operation & Global variant & Shared variant \\
+\midrule
+Global reads & $N$ input $+\,N$ atomic $+\,K$ saturation
+             & $N$ input $+\,M$ atomic $+\,K$ saturation \\
+Global writes & $K$ clear $+\,N$ atomic $+\,K$ saturation
+              & $K$ clear $+\,M$ atomic $+\,K$ saturation \\
+Total global accesses & $3N+3K$ & $N+2M+3K$ \\
+Global atomic updates & $N$ & $M$ \\
+Shared atomic updates & $0$ & $N$ \\
+Total atomic updates & $N$ & $N+M$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+For the uniform inputs, replaying the seeded input and grid-stride
+assignment gives $M=985$, $9{,}919$, $92{,}944$ and $449{,}792$ in order
+of increasing $N$. For single-bin inputs every block receives data and
+$M=G$, so the corresponding values are $4$, $40$, $128$ and $128$.
+For example, the shared variant at $N=1024$ with uniform input uses
+6,105 global reads, 9,177 global writes and 2,009 atomic updates in
+total, including 1,024 shared atomic updates.
+
+The shared kernel declares $K\times 4=16{,}384$ bytes (16 KiB) of static
+shared memory per block. There is no dynamic shared allocation. The global
+histogram and saturation kernels declare no shared arrays.
+
+\section{Nsight Compute profiling}
+
+For uniform input at $N=1024$, Nsight Compute collected the
+\texttt{LaunchStats} and \texttt{Occupancy} sections from one launch of
+\texttt{histogram\_kernel}, a grid of 4 blocks with 256 threads per block.
+The run used \texttt{--clock-control none}, so GPU clocks remained
+unfixed. The metrics are recorded in \texttt{profile.txt}.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+Metric & Value \\
+\midrule
+Shared Memory Configuration Size & 167.94 Kbyte \\
+Achieved Occupancy & $12.43\%$ \\
+Theoretical Occupancy & $100\%$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The configuration size describes the configured shared-memory capacity,
+while the kernel declares 16 KiB per block. The profiled launch had only
+four blocks for 16 SMs. A follow-up test would use 64 threads per block
+and 16 blocks for $N=1024$ so that more SMs can participate. This also
+quadruples the number of block-private histograms, so the test should
+compare both achieved occupancy and unprofiled median runtime.
+
+\end{document}
