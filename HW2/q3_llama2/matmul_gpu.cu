@@ -42,14 +42,18 @@ __global__ void matmul_rows(float* xout, const float* x, const float* w, int n, 
 // One warp per output row: lanes read consecutive elements of the row (coalesced) and the
 // partial sums are combined with warp shuffles.
 __global__ void matmul_warp(float* xout, const float* x, const float* w, int n, int d) {
+    // Each warp computes one output row. The warp's lane 0 writes the result to xout.
     const int warp = (blockIdx.x * blockDim.x + threadIdx.x) / 32;
     const int lane = threadIdx.x & 31;
-    if (warp >= d) return;                      // whole warp exits together
-    const float* row = w + size_t(warp) * n;
+    // If there are more warps than rows, some warps do nothing.
+    if (warp >= d) return;    // if there are more warps than rows, some warps do nothing
+    const float* row = w + size_t(warp) * n; // pointer to the row of W for this warp
     float sum = 0.0f;
+    // each threads moves through the row in steps of 32, accumulating
     for (int j = lane; j < n; j += 32) {
         sum += row[j] * x[j];
     }
+    // 
     for (int off = 16; off > 0; off >>= 1) {
         sum += __shfl_down_sync(0xffffffffu, sum, off);
     }

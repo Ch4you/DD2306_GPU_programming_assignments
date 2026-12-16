@@ -1,0 +1,27 @@
+Matrix multiplication: A(1024 x 2048) * B(2048 x 1024) = C(1024 x 1024)
+WMMA fragments: A 16x16 FP16, B 16x16 FP16, accumulator 16x16 FP32 (M=N=K=16)
+Warps (C tiles) 4096, each with 3 fragments = 12288 fragment objects
+A loads 524288, B loads 524288, mma_sync calls 524288, accumulator stores 4096
+cpu_fp64       threads/block    0:     610.2234 ms
+CSV,1024,2048,1024,cpu_fp64,0,610.223444,nan,nan,nan
+convert_fp32   threads/block  256:       0.1553 ms
+CSV,1024,2048,1024,convert_fp32,256,0.155312,nan,nan,nan
+convert_fp16   threads/block  256:       0.1392 ms
+CSV,1024,2048,1024,convert_fp16,256,0.139216,nan,nan,nan
+gemm           threads/block  256:       6.4622 ms   max rel err 2.875e-06   elementwise max 3.133e-06 mean 4.787e-07
+CSV,1024,2048,1024,gemm,256,6.462208,2.874516e-06,3.133312e-06,4.787076e-07
+tiled_gemm     threads/block 1024:       7.1960 ms   max rel err 2.875e-06   elementwise max 3.133e-06 mean 4.787e-07
+CSV,1024,2048,1024,tiled_gemm,1024,7.196048,2.874516e-06,3.133312e-06,4.787076e-07
+wmma_gemm      threads/block   32:       1.2421 ms   max rel err 4.405e-05   elementwise max 4.769e-05 mean 1.178e-05
+CSV,1024,2048,1024,wmma_gemm,32,1.242112,4.405239e-05,4.769278e-05,1.178294e-05
+wmma_gemm      threads/block   64:       1.2597 ms   max rel err 4.405e-05   elementwise max 4.769e-05 mean 1.178e-05
+CSV,1024,2048,1024,wmma_gemm,64,1.259680,4.405239e-05,4.769278e-05,1.178294e-05
+wmma_gemm      threads/block  128:       1.2505 ms   max rel err 4.405e-05   elementwise max 4.769e-05 mean 1.178e-05
+CSV,1024,2048,1024,wmma_gemm,128,1.250512,4.405239e-05,4.769278e-05,1.178294e-05
+wmma_gemm      threads/block  256:       1.2674 ms   max rel err 4.405e-05   elementwise max 4.769e-05 mean 1.178e-05
+CSV,1024,2048,1024,wmma_gemm,256,1.267440,4.405239e-05,4.769278e-05,1.178294e-05
+wmma_gemm      threads/block  512:       1.3050 ms   max rel err 4.405e-05   elementwise max 4.769e-05 mean 1.178e-05
+CSV,1024,2048,1024,wmma_gemm,512,1.305024,4.405239e-05,4.769278e-05,1.178294e-05
+wmma_gemm      threads/block 1024:       1.2370 ms   max rel err 4.405e-05   elementwise max 4.769e-05 mean 1.178e-05
+CSV,1024,2048,1024,wmma_gemm,1024,1.236992,4.405239e-05,4.769278e-05,1.178294e-05
+All result checks PASSED

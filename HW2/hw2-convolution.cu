@@ -55,6 +55,7 @@ __global__ void convolution_1D_tiled(float *N, float *M, float *P, int n)
 
   int base = blockIdx.x * TILE_WIDTH - MASK_WIDTH / 2;
 
+  // Load the tile into 'shared memory', with halo elements
   for (int i = threadIdx.x; i < TILE_WIDTH + MASK_WIDTH - 1; i += blockDim.x) {
       int idx = base + i;
       input_tile[i] = (idx >= 0 && idx < n) ? N[idx] : 0.0f;

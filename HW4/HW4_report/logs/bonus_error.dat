@@ -1,0 +1,7 @@
+# PLACEHOLDER values - replace with measured relative errors
+nsteps err
+100 1
+1000 1
+5000 1
+10000 1
+20000 1

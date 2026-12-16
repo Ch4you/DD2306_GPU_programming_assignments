@@ -1,0 +1,48 @@
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=1024 distribution=uniform variant=global histogram_grid=4 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.008464 repeats=30 validation=PASS
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=1024 distribution=uniform variant=shared histogram_grid=4 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.010112 repeats=30 validation=PASS
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=10240 distribution=uniform variant=global histogram_grid=40 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.009008 repeats=30 validation=PASS
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=10240 distribution=uniform variant=shared histogram_grid=40 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.010496 repeats=30 validation=PASS
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=102400 distribution=uniform variant=global histogram_grid=128 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.018160 repeats=30 validation=PASS
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=102400 distribution=uniform variant=shared histogram_grid=128 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.015392 repeats=30 validation=PASS
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=1024000 distribution=uniform variant=global histogram_grid=128 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.111184 repeats=30 validation=PASS
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=1024000 distribution=uniform variant=shared histogram_grid=128 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.021712 repeats=30 validation=PASS
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=1024 distribution=single-bin variant=global histogram_grid=4 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.008672 repeats=30 validation=PASS
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=1024 distribution=single-bin variant=shared histogram_grid=4 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.009872 repeats=30 validation=PASS
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=10240 distribution=single-bin variant=global histogram_grid=40 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.015600 repeats=30 validation=PASS
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=10240 distribution=single-bin variant=shared histogram_grid=40 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.010192 repeats=30 validation=PASS
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=102400 distribution=single-bin variant=global histogram_grid=128 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.083280 repeats=30 validation=PASS
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=102400 distribution=single-bin variant=shared histogram_grid=128 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.012480 repeats=30 validation=PASS
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=1024000 distribution=single-bin variant=global histogram_grid=128 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.758816 repeats=30 validation=PASS
+GPU=NVIDIA H100 80GB HBM3 MIG 1g.10gb SMs=16
+N=1024000 distribution=single-bin variant=shared histogram_grid=128 histogram_block=256 saturation_grid=16 saturation_block=256
+median_ms=0.017136 repeats=30 validation=PASS

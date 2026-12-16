@@ -1,0 +1,1 @@
+[placeholder: paste correctness output of hw4-streams for M = 1024, 2048, 4096, 8192]

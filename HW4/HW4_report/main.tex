@@ -1,0 +1,181 @@
+% Build: latexmk -pdf main.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{libertine}
+\usepackage[libertine]{newtxmath}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{array}
+\usepackage{microtype,graphicx,booktabs,enumitem,xcolor,titlesec,caption}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\urlstyle{same}
+\usepackage{listings}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+
+\definecolor{linkblue}{HTML}{1F5FBF}
+\hypersetup{colorlinks=true,citecolor=linkblue,linkcolor=linkblue,urlcolor=linkblue}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\linespread{1.05}
+\titleformat{\section}{\large\sffamily\bfseries}{\thesection}{0.7em}{}
+\titlespacing*{\section}{0pt}{1.3em}{0.4em}
+\titleformat{\subsection}{\normalsize\sffamily\bfseries}{}{0pt}{}
+\titlespacing*{\subsection}{0pt}{0.9em}{0.2em}
+\captionsetup{font=small,labelfont=bf,labelsep=period}
+\setlist[description]{leftmargin=0pt,itemsep=0.2em,topsep=0.2em,font=\normalfont\bfseries}
+\setlength{\bibsep}{0.25em}
+\renewcommand{\bibfont}{\small\raggedright}
+\makeatletter
+\setlength{\@fptop}{0pt}\setlength{\@fpsep}{1.8em}\setlength{\@fpbot}{0pt plus 1fil}
+\makeatother
+
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}\setlength{\floatsep}{8pt plus 2pt minus 2pt}\setlength{\intextsep}{8pt plus 2pt minus 2pt}   % tighter space around floats
+
+% Terminal-style blocks: monospaced text on a light gray background.
+\lstdefinestyle{term}{basicstyle=\ttfamily\scriptsize,columns=fixed,keepspaces=true,tabsize=4,
+  backgroundcolor=\color{black!5},frame=single,rulecolor=\color{black!25},
+  framesep=3pt,framexleftmargin=0pt,xleftmargin=0pt,xrightmargin=0pt,
+  aboveskip=0.6em,belowskip=0.4em,breaklines=true,showstringspaces=false,upquote=true}
+\lstdefinestyle{termtiny}{style=term,basicstyle=\ttfamily\tiny}
+\lstset{style=term}
+
+% Marker for numbers that still have to be measured and filled in.
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+\begin{document}
+\emergencystretch=3em
+
+{\large\scshape DD2306 GPU Programming, Homework 4}\par\vspace{0.6em}
+{\raggedright\Large\sffamily\bfseries Report for HW4, Group 67\par}
+\vspace{0.8em}
+{\large Changhe You}\quad{\small\href{mailto:changhe@kth.se}{changhe@kth.se}}\par
+\vspace{0.2em}
+
+\textbf{Environment.} \todo{GPU, CUDA version, compile flags, compiler, OS}. All scripts, logs and code are in the
+submitted zip file. \todo{how kernel times are measured}
+
+%==============================================================================================
+\section{Question 1: Thread Scheduling and Execution Efficiency}
+
+\textbf{Approach.} \todo{how the warps and the divergence were counted}
+
+\subsection{X = 800, Y = 600, blockDim = (64, 16)}
+To process the picture, we need $(800 + 63)/64 = 13$ blocks and $(600 + 15)/16 = 38$ blocks in X and Y directions, respectively. Therefore, the total number of blocks is $13 \times 38 = 494$. Each block has $64 \times 16 = 1024$ threads.
+
+So, 32 warps are lanched per block, and the total number of warps is $494 \times 32 = 15808$. Each warp is the continious sequence of 32 threads in a row. For the warps in the last block of every row, the left size is $16*32$, which is 16 complete warps, so no warps will have control divergence. Futhermore, for the warps in the last block of every colum, the left size is $8 \times 64$, which is 16 complete warps, so no warps will have control divergence. Therefore, the total number of warps with control divergence is 0.
+
+\subsection{X = 600, Y = 800}
+
+In this case, we need $(600 + 63)/64 = 10$ blocks and $(800 + 15)/16 = 50$ blocks in X and Y directions, respectively. Therefore, the total number of blocks is $10 \times 50 = 500$. Each block has $64 \times 16 = 1024$ threads. So the total number of warps is $10 \times 50 \times 32 = 16000$.
+
+In the case, the last block of every row has 24 threads, so each block has 16 warps diverged(the first warp of that row). So the total number of warps with control divergence is $50 \times 16 = 800$.
+
+\subsection{X = 600, Y = 899}
+
+In this case, the last block of every row has 16 diverged warps, the same as teh previous case, except for the last block row, which has 3 diverged warps. But the number of blocks in Y direction is $(899 + 15)/16 = 57$, so the total number of warps with control divergence is $56 \times 16 + 3 = 899$.
+
+%==============================================================================================
+\section{Question 2: CUDA Streams}
+
+\textbf{Approach.} \todo{what changed relative to the HW1 matrix multiplication; how segments are assigned to the
+streams; how B is handled; what the timer covers; command line}
+
+\subsection{Correctness for M = 1024, 2048, 4096, 8192}
+\todo{does it work; how correctness is validated}
+\lstinputlisting[style=termtiny]{logs/q2_correct.txt}
+
+\subsection{Nsight Systems timeline}
+\todo{does communication overlap with computation; what overlaps and what does not}
+\begin{figure}[h]
+\centering
+\fbox{\parbox[c][5cm][c]{0.9\linewidth}{\centering\todo{fig/q2\_timeline.png}}}
+%\includegraphics[width=\linewidth]{fig/q2_timeline.png}
+\caption{\todo{caption: M, N, number of streams}}
+\end{figure}
+
+\subsection{Bar chart: 1 stream, 4 streams with 4 rows, best segment size}
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar,width=\linewidth,height=6.2cm,bar width=7pt,
+  enlarge x limits=0.15,symbolic x coords={1024,2048,4096,8192,16384},xtick=data,
+  xlabel={matrix dimension $M$},ylabel={end-to-end time (ms)},ymin=0,
+  legend style={at={(0.5,1.03)},anchor=south,legend columns=3,font=\footnotesize,draw=none},
+  tick label style={font=\footnotesize},label style={font=\footnotesize}]
+\addplot table[x=M,y=one]  {logs/q2_bars.dat};
+\addplot table[x=M,y=four] {logs/q2_bars.dat};
+\addplot table[x=M,y=best] {logs/q2_bars.dat};
+\legend{1 stream,4 streams ($N=4$),4 streams (best $N$)}
+\end{axis}
+\end{tikzpicture}
+\caption{\todo{caption; the data file is still a placeholder}}
+\end{figure}
+\todo{tuning table: time for each M and segment size}
+
+\todo{how the segment size affects performance, in my own words}
+
+\subsection{Tiles instead of row segments}
+\textbf{Design.} \todo{tile shape; how B is moved so that streams do not wait for all of B}
+
+\todo{repeat of the three items above for the tile version: correctness, timeline, bar chart}
+
+\todo{how the tile size was picked}
+
+%==============================================================================================
+\section{Bonus: NVIDIA Libraries and Unified Memory}
+
+\textbf{Approach.} \todo{what was filled into the template: allocation, prefetch, handles, cuSPARSE call,
+cuBLAS calls, cleanup}
+
+\subsection{FLOPS of the SpMV for dimX = 1024, 2048, 4096, 8192}
+\todo{how FLOPS are approximated (operation count, time source)}
+\begin{center}
+\small
+\begin{tabular}{rrrr}
+\toprule
+dimX & FLOP per SpMV & SpMV time ($\mu$s) & GFLOP/s \\
+\midrule
+1024 & \todo{} & \todo{} & \todo{} \\
+2048 & \todo{} & \todo{} & \todo{} \\
+4096 & \todo{} & \todo{} & \todo{} \\
+8192 & \todo{} & \todo{} & \todo{} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\todo{comment on the numbers}
+
+\subsection{Roofline analysis and compute workload: optimization areas}
+\todo{Nsight Compute: roofline chart and Compute Workload Analysis section; main optimization areas}
+
+\subsection{Relative error for dimX = 1024, nsteps = 100, 1000, 5000, 10000, 20000}
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.8\linewidth,height=5.5cm,xmode=log,ymode=log,
+  xlabel={nsteps},ylabel={relative error},tick label style={font=\footnotesize},label style={font=\footnotesize}]
+\addplot+[mark=*] table[x=nsteps,y=err] {logs/bonus_error.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{\todo{caption; the data file is still a placeholder}}
+\end{figure}
+\todo{observations and explanation}
+
+\subsection{Unified Memory with and without prefetching}
+\todo{how the two variants were built and run}
+\begin{center}
+\small
+\begin{tabular}{lrr}
+\toprule
+ & no prefetch & prefetch \\
+\midrule
+\todo{metric} & \todo{} & \todo{} \\
+\todo{metric} & \todo{} & \todo{} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\todo{performance impact, supported by the Nsight UM metrics}
+
+\end{document}
