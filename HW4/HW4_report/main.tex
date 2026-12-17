@@ -7,6 +7,7 @@
 \usepackage[a4paper,margin=2.5cm]{geometry}
 \usepackage{array}
 \usepackage{microtype,graphicx,booktabs,enumitem,xcolor,titlesec,caption}
+\usepackage{float}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage[hidelinks]{hyperref}
 \usepackage{xurl}
@@ -60,8 +61,6 @@ submitted zip file. \todo{how kernel times are measured}
 %==============================================================================================
 \section{Question 1: Thread Scheduling and Execution Efficiency}
 
-\textbf{Approach.} \todo{how the warps and the divergence were counted}
-
 \subsection{X = 800, Y = 600, blockDim = (64, 16)}
 To process the picture, we need $(800 + 63)/64 = 13$ blocks and $(600 + 15)/16 = 38$ blocks in X and Y directions, respectively. Therefore, the total number of blocks is $13 \times 38 = 494$. Each block has $64 \times 16 = 1024$ threads.
 
@@ -77,32 +76,35 @@ In the case, the last block of every row has 24 threads, so each block has 16 wa
 
 In this case, the last block of every row has 16 diverged warps, the same as teh previous case, except for the last block row, which has 3 diverged warps. But the number of blocks in Y direction is $(899 + 15)/16 = 57$, so the total number of warps with control divergence is $56 \times 16 + 3 = 899$.
 
+So, in summary, diffrent cases have different number of warps with control divergence, which are 0, 800 and 899, respectively. 
 %==============================================================================================
 \section{Question 2: CUDA Streams}
 
-\textbf{Approach.} \todo{what changed relative to the HW1 matrix multiplication; how segments are assigned to the
-streams; how B is handled; what the timer covers; command line}
+\textbf{Approach.} 
 
 \subsection{Correctness for M = 1024, 2048, 4096, 8192}
-\todo{does it work; how correctness is validated}
+The correctness of the implementation is verified by comparing part of the output of the GPU implementation with that of a CPU implementation. The outputs match for all tested matrix dimensions, confirming the correctness of the CUDA streams implementation.
 \lstinputlisting[style=termtiny]{logs/q2_correct.txt}
 
 \subsection{Nsight Systems timeline}
-\todo{does communication overlap with computation; what overlaps and what does not}
-\begin{figure}[h]
+\begin{figure}[H]
 \centering
-\fbox{\parbox[c][5cm][c]{0.9\linewidth}{\centering\todo{fig/q2\_timeline.png}}}
-%\includegraphics[width=\linewidth]{fig/q2_timeline.png}
-\caption{\todo{caption: M, N, number of streams}}
+\includegraphics[width=\linewidth]{fig/q2_timeline.png}
+\caption{Nsight Systems timeline of the 4-stream version ($M=N=P=4096$, \texttt{float}, segments of $N=64$ rows, 64 kernel launches distributed over four streams), zoomed in on the first segments. The rows show the copies and \texttt{matrixMultiply} kernels executed by each stream; the first copy, on the default stream, is the copy of $B$.}
 \end{figure}
 
+The timeline shows that the four streams execute concurrently, with each stream performing its own copy and kernel execution. The first copy of matrix $B$ is performed on the default stream, while the subsequent copies of matrix $A$ and kernel executions are distributed across the four streams.
+However, due to the limited number of compute unites(SMs) on the school cluster, which under our searching is 16 SMs, since maximum $16 \times 32 = 512$ blocks can be executed concurrently, plus that the maximum blocks is also constrained by other factors, in our case only $16 \times 8 = 128$ blocks can be executed at a time, but the total number of blocks is $256$ for each stream.
+
+In ths timeline, we can see that the overlap only happens in the tail of the kernal execution, which we assume is due to the last block on some SMs of the previous kernal is ended and the following kernal's first block is scheduled on that SM.
+
 \subsection{Bar chart: 1 stream, 4 streams with 4 rows, best segment size}
-\begin{figure}[h]
+\begin{figure}[H]
 \centering
 \begin{tikzpicture}
 \begin{axis}[ybar,width=\linewidth,height=6.2cm,bar width=7pt,
   enlarge x limits=0.15,symbolic x coords={1024,2048,4096,8192,16384},xtick=data,
-  xlabel={matrix dimension $M$},ylabel={end-to-end time (ms)},ymin=0,
+  xlabel={matrix dimension $M$},ylabel={end-to-end time (ms)},ymode=log,ymin=1,
   legend style={at={(0.5,1.03)},anchor=south,legend columns=3,font=\footnotesize,draw=none},
   tick label style={font=\footnotesize},label style={font=\footnotesize}]
 \addplot table[x=M,y=one]  {logs/q2_bars.dat};
@@ -111,11 +113,32 @@ streams; how B is handled; what the timer covers; command line}
 \legend{1 stream,4 streams ($N=4$),4 streams (best $N$)}
 \end{axis}
 \end{tikzpicture}
-\caption{\todo{caption; the data file is still a placeholder}}
+\caption{End-to-end time (median of 5 runs, 3 for the sweep at $M=16384$; logarithmic $y$ axis) of the original version (1 stream, one segment), of 4 streams with $N=4$ rows per segment, and of 4 streams with the best segment size found by tuning ($N=32, 8, 32, 32, 64$ for $M=1024, \dots, 16384$; the lowest time over all tuning runs).}
 \end{figure}
-\todo{tuning table: time for each M and segment size}
 
-\todo{how the segment size affects performance, in my own words}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\linewidth,height=6.2cm,xmode=log,log basis x=2,
+  xtick={4,8,16,32,64,128,256,512},xticklabels={4,8,16,32,64,128,256,512},
+  xlabel={segment size $N$ (rows)},ylabel={time / lowest time of the same $M$},
+  ymin=0.95,unbounded coords=jump,grid=major,grid style={gray!25},
+  legend style={at={(0.5,1.03)},anchor=south,legend columns=5,font=\footnotesize,draw=none},
+  tick label style={font=\footnotesize},label style={font=\footnotesize}]
+\addplot+[mark=*]        table[x=N,y=m1024]  {logs/q2_sweep_rel.dat};
+\addplot+[mark=square*]  table[x=N,y=m2048]  {logs/q2_sweep_rel.dat};
+\addplot+[mark=triangle*]table[x=N,y=m4096]  {logs/q2_sweep_rel.dat};
+\addplot+[mark=diamond*] table[x=N,y=m8192]  {logs/q2_sweep_rel.dat};
+\addplot+[mark=pentagon*]table[x=N,y=m16384] {logs/q2_sweep_rel.dat};
+\legend{1024,2048,4096,8192,16384}
+\end{axis}
+\end{tikzpicture}
+\caption{Time of the 4-stream version for each segment size $N$, divided by the lowest time in the sweep for the same $M$ (raw times in \texttt{logs/q2\_sweep.dat}; $N$ on a logarithmic axis). The value 1 therefore marks the best segment size of each curve. For $M=16384$, the point at $N=4$ is from a separate run and $N=512$ was not measured.}
+\end{figure}
+
+Upon tuning the segment size $N$, we found that the best segment sizes are $N=32, 8, 32, 32, 64$ for $M=1024, \dots, 16384$, respectively. However consider the little difference between the best time and the time of $N=32$, we can conclude that $N=32$ is a good choice for all the cases.
+
+When the segment size is too small, for example $N=4$, each block has only $4 \times 16 = 64$ threads working, and each SM can only have 8 blocks running at the same time, which the occupancy is only $8 \times 64 / 2048 = 25\%$ in this case. when $N = 16$, the occupancy is $8 \times 256 / 2048 = 100\%$. So combine with figure 3, we can conclude that the segment size should be at least $16$ to achieve good occupancy and performance.
 
 \subsection{Tiles instead of row segments}
 \textbf{Design.} \todo{tile shape; how B is moved so that streams do not wait for all of B}
@@ -151,7 +174,7 @@ dimX & FLOP per SpMV & SpMV time ($\mu$s) & GFLOP/s \\
 \todo{Nsight Compute: roofline chart and Compute Workload Analysis section; main optimization areas}
 
 \subsection{Relative error for dimX = 1024, nsteps = 100, 1000, 5000, 10000, 20000}
-\begin{figure}[h]
+\begin{figure}[H]
 \centering
 \begin{tikzpicture}
 \begin{axis}[width=0.8\linewidth,height=5.5cm,xmode=log,ymode=log,

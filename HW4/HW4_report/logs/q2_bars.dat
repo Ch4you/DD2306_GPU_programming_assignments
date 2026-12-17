@@ -1,7 +1,10 @@
-# PLACEHOLDER values (all 1) - replace with measured times in ms
-M one four best
-1024 1 1 1
-2048 1 1 1
-4096 1 1 1
-8192 1 1 1
-16384 1 1 1
+# End-to-end time in ms, float, square matrices M x M x M.
+# one  = original version: 1 stream, one segment (N = M)
+# four = 4 streams, N = 4 rows per segment
+# best = lowest time over all tuning runs with 4 streams; bestN is the segment size of that run
+M one four best bestN
+1024 3.591851 3.798722 3.373035 32
+2048 27.274045 33.251377 26.339268 8
+4096 213.559429 301.122364 206.700079 32
+8192 1680.036064 2464.039743 1663.896128 32
+16384 13290.284100 19858.223266 13175.529298 64

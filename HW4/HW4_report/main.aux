@@ -11,8 +11,8 @@
 \fi}
 \global\let\hyper@last\relax 
 \gdef\HyperFirstAtBeginDocument#1{#1}
-\providecommand\HyField@AuxAddToFields[1]{}
-\providecommand\HyField@AuxAddToCoFields[2]{}
+\providecommand*\HyPL@Entry[1]{}
+\HyPL@Entry{0<</S/D>>}
 \@writefile{toc}{\contentsline {section}{\numberline {1}Question 1: Thread Scheduling and Execution Efficiency}{1}{section.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {1.1}X = 800, Y = 600, blockDim = (64, 16)}{1}{subsection.1.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {1.2}X = 600, Y = 800}{1}{subsection.1.2}\protected@file@percent }
@@ -20,15 +20,16 @@
 \@writefile{toc}{\contentsline {section}{\numberline {2}Question 2: CUDA Streams}{1}{section.2}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Correctness for M = 1024, 2048, 4096, 8192}{1}{subsection.2.1}\protected@file@percent }
 \@writefile{lol}{\contentsline {lstlisting}{logs/q2\textunderscore correct.txt}{1}{lstlisting.-1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Nsight Systems timeline}{1}{subsection.2.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Bar chart: 1 stream, 4 streams with 4 rows, best segment size}{1}{subsection.2.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.4}Tiles instead of row segments}{1}{subsection.2.4}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces \textcolor {red}{\textbf  {[TODO: caption: M, N, number of streams]}}\relax }}{2}{figure.caption.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces \textcolor {red}{\textbf  {[TODO: caption; the data file is still a placeholder]}}\relax }}{2}{figure.caption.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {3}Bonus: NVIDIA Libraries and Unified Memory}{2}{section.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}FLOPS of the SpMV for dimX = 1024, 2048, 4096, 8192}{2}{subsection.3.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Roofline analysis and compute workload: optimization areas}{2}{subsection.3.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Relative error for dimX = 1024, nsteps = 100, 1000, 5000, 10000, 20000}{3}{subsection.3.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces \textcolor {red}{\textbf  {[TODO: caption; the data file is still a placeholder]}}\relax }}{3}{figure.caption.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Unified Memory with and without prefetching}{3}{subsection.3.4}\protected@file@percent }
-\gdef \@abspage@last{3}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Nsight Systems timeline}{2}{subsection.2.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Nsight Systems timeline of the 4-stream version ($M=N=P=4096$, \texttt  {float}, segments of $N=64$ rows, 64 kernel launches distributed over four streams), zoomed in on the first segments. The rows show the copies and \texttt  {matrixMultiply} kernels executed by each stream; the first copy, on the default stream, is the copy of $B$.\relax }}{2}{figure.caption.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Bar chart: 1 stream, 4 streams with 4 rows, best segment size}{3}{subsection.2.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces End-to-end time (median of 5 runs, 3 for the sweep at $M=16384$; logarithmic $y$ axis) of the original version (1 stream, one segment), of 4 streams with $N=4$ rows per segment, and of 4 streams with the best segment size found by tuning ($N=32, 8, 32, 32, 64$ for $M=1024, \dots  , 16384$; the lowest time over all tuning runs).\relax }}{3}{figure.caption.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Time of the 4-stream version for each segment size $N$, divided by the lowest time in the sweep for the same $M$ (raw times in \texttt  {logs/q2\_sweep.dat}; $N$ on a logarithmic axis). The value 1 therefore marks the best segment size of each curve. For $M=16384$, the point at $N=4$ is from a separate run and $N=512$ was not measured.\relax }}{3}{figure.caption.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.4}Tiles instead of row segments}{4}{subsection.2.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Bonus: NVIDIA Libraries and Unified Memory}{4}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}FLOPS of the SpMV for dimX = 1024, 2048, 4096, 8192}{4}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Roofline analysis and compute workload: optimization areas}{4}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Relative error for dimX = 1024, nsteps = 100, 1000, 5000, 10000, 20000}{4}{subsection.3.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces \textcolor {red}{\textbf  {[TODO: caption; the data file is still a placeholder]}}\relax }}{4}{figure.caption.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Unified Memory with and without prefetching}{4}{subsection.3.4}\protected@file@percent }
+\gdef \@abspage@last{5}

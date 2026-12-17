@@ -1,1 +1,8 @@
-[placeholder: paste correctness output of hw4-streams for M = 1024, 2048, 4096, 8192]
+PASS float: 257/1048576 CPU checks, grid=64x64, block=16x16
+float,1024,1024,1024,3.710598
+PASS float: 257/4194304 CPU checks, grid=128x128, block=16x16
+float,2048,2048,2048,32.895601
+PASS float: 257/16777216 CPU checks, grid=256x256, block=16x16
+float,4096,4096,4096,300.802541
+PASS float: 257/67108864 CPU checks, grid=512x512, block=16x16
+float,8192,8192,8192,2461.579549
