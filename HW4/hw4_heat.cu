@@ -204,15 +204,16 @@ int main(int argc, char **argv) {
   }
 
   // Calculate the exact solution below to compute the relative error of the approximation
+  // The exact (steady state) solution is a straight line from tempLeft to tempRight; it overwrites tmp
+  thrust::device_ptr<double> thrustPtr(tmp);
+  thrust::sequence(thrustPtr, thrustPtr + dimX, tempLeft, (tempRight - tempLeft) / (dimX - 1));
+
+  // Calculate the relative approximation error:
   double minus_one = -1;
   //@@ Insert the code to call cublas api to compute the difference between the exact solution
   //@@ and the approximation
   //@@ This calculation corresponds to: tmp = -temp + tmp
   cublasCheck(cublasDaxpy(cublasHandle, dimX, &minus_one, temp, 1, tmp, 1));
-  //@@ Insert the code to call cublas api to compute the difference between the exact solution
-  //@@ and the approximation
-  //@@ This calculation corresponds to: tmp = -temp + tmp
-  cublasCheck(cublasDaxpy(cublasHandle, dimX, &one, temp, 1, tmp, 1));  // one == -1 here
 
   //@@ Insert the code to call cublas api to compute the norm of the absolute error
   //@@ This calculation corresponds to: || tmp ||

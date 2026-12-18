@@ -1,4 +1,4 @@
-This is XeTeX, Version 3.141592653-2.6-0.999995 (TeX Live 2023) (preloaded format=xelatex 2023.9.9)  17 DEC 2026 18:14
+This is XeTeX, Version 3.141592653-2.6-0.999995 (TeX Live 2023) (preloaded format=xelatex 2023.9.9)  18 DEC 2026 13:12
 entering extended mode
  restricted \write18 enabled.
  file:line:error style messages enabled.
@@ -1327,12 +1327,12 @@ PGFPlots: reading {logs/q24_sweep_rel.dat}
 NOTE: coordinate (32,nan) has been dropped because it is unbounded (in y). (see also unbounded coords=jump). 
 NOTE: coordinate (128,nan) has been dropped because it is unbounded (in y). (see also unbounded coords=jump). 
 [5]
-Package pgfplots info on input line 236: Using 'lua backend=false' for axis: xmode=log unsupported (yet).
-Package pgfplots info on input line 236: Using 'lua backend=false' for axis: ymode=log unsupported (yet).
+Package pgfplots info on input line 233: Using 'lua backend=false' for axis: xmode=log unsupported (yet).
+Package pgfplots info on input line 233: Using 'lua backend=false' for axis: ymode=log unsupported (yet).
 PGFPlots: reading {logs/bonus_error.dat}
 
 
-Package pgfplots Warning: Axis range for axis y is approximately empty; enlarging it (it is [0.0:0.0]) on input line 238.
+Package pgfplots Warning: Axis range for axis y is approximately empty; enlarging it (it is [0.0:0.0]) on input line 235.
 
  [warning /pgfplots/warning/approx empty range enlarged]
 [6] (./main.aux)
