@@ -181,14 +181,30 @@ int main(int argc, char **argv) {
   gpuCheck(cudaMalloc(&buffer, bufferSize));
 
 
+  // Timing of the SpMV: CUDA events around each cusparseSpMV call
+  cudaEvent_t evStart, evStop;
+  gpuCheck(cudaEventCreate(&evStart));
+  gpuCheck(cudaEventCreate(&evStop));
+  double spmvFirstMs = 0;  // time of the first SpMV call (includes warm-up effects)
+  double spmvRestMs = 0;   // summed time of all the other SpMV calls
+  int stepsDone = 0;       // number of time steps actually performed
+
   // Perform the time step iterations
+  cputimer_start();
   for (int it = 0; it < nsteps; ++it) {
     //@@ Insert code to call cusparse api to compute the SMPV (sparse matrix multiplication) for
     //@@ the CSR matrix using cuSPARSE. This calculation corresponds to:
     //@@ tmp = A * temp
+    gpuCheck(cudaEventRecord(evStart, 0));
     cusparseCheck(cusparseSpMV(cusparseHandle, CUSPARSE_OPERATION_NON_TRANSPOSE,
                                &one, matA, vecTemp, &zero, vecTmp, CUDA_R_64F,
                                CUSPARSE_SPMV_ALG_DEFAULT, buffer));
+    gpuCheck(cudaEventRecord(evStop, 0));
+    gpuCheck(cudaEventSynchronize(evStop));
+    float spmvMs = 0;
+    gpuCheck(cudaEventElapsedTime(&spmvMs, evStart, evStop));
+    if (it == 0) spmvFirstMs = spmvMs; else spmvRestMs += spmvMs;
+    ++stepsDone;
 
     //@@ Insert code to call cublas api to compute the axpy routine using cuBLAS.
     //@@ This calculation corresponds to: temp = alpha * tmp + temp
@@ -201,6 +217,18 @@ int main(int argc, char **argv) {
     // If the norm of A*temp is smaller than 10^-4 exit the loop
     if (norm < 1e-4)
       break;
+  }
+  gpuCheck(cudaDeviceSynchronize());
+  cputimer_stop("Time stepping loop");
+
+  // FLOPS of the SpMV: every non zero value takes 1 multiplication + 1 addition
+  double flopPerSpMV = 2.0 * nzv;
+  printf("SpMV: %.0f FLOP per call, %d time steps performed\n", flopPerSpMV, stepsDone);
+  printf("SpMV: first call %.2f us\n", 1000.0 * spmvFirstMs);
+  if (stepsDone > 1) {
+    double avgUs = 1000.0 * spmvRestMs / (stepsDone - 1);
+    printf("SpMV: average of the other %d calls %.2f us -> %.4f GFLOP/s\n",
+           stepsDone - 1, avgUs, flopPerSpMV / (avgUs * 1e3));
   }
 
   // Calculate the exact solution below to compute the relative error of the approximation
@@ -228,6 +256,8 @@ int main(int argc, char **argv) {
   error = error / norm;
   printf("The relative error of the approximation is %f\n", error);
 
+  gpuCheck(cudaEventDestroy(evStart));
+  gpuCheck(cudaEventDestroy(evStop));
   cusparseCheck(cusparseDestroySpMat(matA));
   cusparseCheck(cusparseDestroyDnVec(vecTemp));
   cusparseCheck(cusparseDestroyDnVec(vecTmp));
