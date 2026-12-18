@@ -206,24 +206,49 @@ From the figure, even through the kernal from different streams is overlapping w
 \section{Bonus: NVIDIA Libraries and Unified Memory}
 
 \subsection{FLOPS of the SpMV for dimX = 1024, 2048, 4096, 8192}
-\todo{how FLOPS are approximated (operation count, time source)}
+Each non-zero element of the CSR matrix takes one multiplication and one addition, so one SpMV takes $2\,\mathrm{nzv} = 2(3\,\mathrm{dimX} - 6)$ FLOP. The time is measured with CUDA events around each \texttt{cusparseSpMV} call (the call is asynchronous, so a CPU timer would only measure the launch): the first call is excluded as warm-up and the table gives the mean of the other 999 calls of a run with 1000 time steps.
+
 \begin{center}
 \small
 \begin{tabular}{rrrr}
 \toprule
 dimX & FLOP per SpMV & SpMV time ($\mu$s) & GFLOP/s \\
 \midrule
-1024 & \todo{} & \todo{} & \todo{} \\
-2048 & \todo{} & \todo{} & \todo{} \\
-4096 & \todo{} & \todo{} & \todo{} \\
-8192 & \todo{} & \todo{} & \todo{} \\
+1024 & 6132 & 9.67 & 0.634 \\
+2048 & 12276 & 9.92 & 1.238 \\
+4096 & 24564 & 10.40 & 2.361 \\
+8192 & 49140 & 10.85 & 4.528 \\
 \bottomrule
 \end{tabular}
 \end{center}
-\todo{comment on the numbers}
+
+When the dimX increases, the execution time barely rised, accordingly, the GFLOP/s increases almost linearly with the dimX. This means the performance is limited by memory, not compute.
 
 \subsection{Roofline analysis and compute workload: optimization areas}
-\todo{Nsight Compute: roofline chart and Compute Workload Analysis section; main optimization areas}
+\begin{center}
+\small
+\begin{tabular}{lrr}
+\toprule
+dimX = 1024, 3rd time step & \texttt{csrmv\_v3\_partition\_kernel} & \texttt{csrmv\_v3\_kernel} \\
+\midrule
+grid $\times$ block & $2\times256$ & $5\times128$ \\
+duration ($\mu$s) & 4.96 & 5.09 \\
+DRAM throughput (\%) & 0.42 & 4.93 \\
+L2 cache throughput (\%) & 1.34 & 2.46 \\
+Compute (SM) throughput (\%) & 0.22 & 1.30 \\
+issue slots busy (\%) & 3.25 & 6.91 \\
+executed IPC (active) & 0.11 & 0.27 \\
+\bottomrule
+\end{tabular}
+
+{\footnotesize Nsight Compute 2024.2.1, \texttt{--clock-control none} (the clocks cannot be locked on MIG); raw numbers in \texttt{logs/bonus\_ncu.txt}.}
+\end{center}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig/bonus_roofline.png}
+\caption{Hierarchical roofline (double precision) of \texttt{csrmv\_v3\_kernel} for dimX = 1024, from Nsight Compute. The horizontal line is the FP64 peak and the three slanted lines are the bandwidth ceilings of the memory hierarchy; the three dots are the kernel measured at the three memory levels.}
+\end{figure}
 
 \subsection{Relative error for dimX = 1024, nsteps = 100, 1000, 5000, 10000, 20000}
 \begin{figure}[H]
@@ -236,7 +261,7 @@ dimX & FLOP per SpMV & SpMV time ($\mu$s) & GFLOP/s \\
 \end{tikzpicture}
 \caption{Relative error $\lVert x_{\mathrm{exact}}-x\rVert_2/\lVert x\rVert_2$ of the temperature after \texttt{nsteps} time steps for dimX = 1024 (both axes logarithmic; data in \texttt{logs/bonus\_error.dat}).}
 \end{figure}
-\todo{observations and explanation}
+The error decreases with the number of time steps, but slowly: 200 times more steps (100 to 20000) reduce it only by a factor of about 4, from 10.19 to 2.45. In every time step a point only exchanges heat with its two neighbours, so the heat spreads by diffusion and the region that has been reached grows only with the square root of the number of steps. After 20000 steps most of the 1024 points are therefore still close to their initial value, far from the exact solution, which is the straight line between 200 and 300. Reaching it needs a number of steps of the order of $\mathrm{dimX}^2$, about $10^6$ for dimX = 1024.
 
 \subsection{Unified Memory with and without prefetching}
 \todo{how the two variants were built and run}

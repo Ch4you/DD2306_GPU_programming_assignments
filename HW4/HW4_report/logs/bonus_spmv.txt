@@ -1,0 +1,22 @@
+# Measured on the cluster (H100 MIG 1g.10gb): for d in 1024 2048 4096 8192; do ./hw4_heat $d 1000 | grep -E "dimension|SpMV|loop"; done
+# SpMV time = CUDA events around each cusparseSpMV call; first call reported separately, average over the other 999 calls.
+The X dimension of the grid is 1024
+Timing - Time stepping loop.            Elasped 66839 microseconds
+SpMV: 6132 FLOP per call, 1000 time steps performed
+SpMV: first call 3714.11 us
+SpMV: average of the other 999 calls 9.67 us -> 0.6343 GFLOP/s
+The X dimension of the grid is 2048
+Timing - Time stepping loop.            Elasped 67592 microseconds
+SpMV: 12276 FLOP per call, 1000 time steps performed
+SpMV: first call 3550.24 us
+SpMV: average of the other 999 calls 9.92 us -> 1.2381 GFLOP/s
+The X dimension of the grid is 4096
+Timing - Time stepping loop.            Elasped 68418 microseconds
+SpMV: 24564 FLOP per call, 1000 time steps performed
+SpMV: first call 3797.57 us
+SpMV: average of the other 999 calls 10.40 us -> 2.3613 GFLOP/s
+The X dimension of the grid is 8192
+Timing - Time stepping loop.            Elasped 68806 microseconds
+SpMV: 49140 FLOP per call, 1000 time steps performed
+SpMV: first call 3671.94 us
+SpMV: average of the other 999 calls 10.85 us -> 4.5278 GFLOP/s

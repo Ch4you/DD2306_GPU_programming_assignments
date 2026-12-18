@@ -33,7 +33,8 @@
 \@writefile{toc}{\contentsline {section}{\numberline {3}Bonus: NVIDIA Libraries and Unified Memory}{6}{section.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.1}FLOPS of the SpMV for dimX = 1024, 2048, 4096, 8192}{6}{subsection.3.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Roofline analysis and compute workload: optimization areas}{6}{subsection.3.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Relative error for dimX = 1024, nsteps = 100, 1000, 5000, 10000, 20000}{6}{subsection.3.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Relative error $\lVert x_{\mathrm  {exact}}-x\rVert _2/\lVert x\rVert _2$ of the temperature after \texttt  {nsteps} time steps for dimX = 1024 (both axes logarithmic; data in \texttt  {logs/bonus\_error.dat}).\relax }}{6}{figure.caption.7}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Unified Memory with and without prefetching}{6}{subsection.3.4}\protected@file@percent }
-\gdef \@abspage@last{6}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Hierarchical roofline (double precision) of \texttt  {csrmv\_v3\_kernel} for dimX = 1024, from Nsight Compute. The horizontal line is the FP64 peak and the three slanted lines are the bandwidth ceilings of the memory hierarchy; the three dots are the kernel measured at the three memory levels.\relax }}{6}{figure.caption.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Relative error for dimX = 1024, nsteps = 100, 1000, 5000, 10000, 20000}{7}{subsection.3.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces Relative error $\lVert x_{\mathrm  {exact}}-x\rVert _2/\lVert x\rVert _2$ of the temperature after \texttt  {nsteps} time steps for dimX = 1024 (both axes logarithmic; data in \texttt  {logs/bonus\_error.dat}).\relax }}{7}{figure.caption.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Unified Memory with and without prefetching}{7}{subsection.3.4}\protected@file@percent }
+\gdef \@abspage@last{7}

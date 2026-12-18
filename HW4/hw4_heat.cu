@@ -87,6 +87,7 @@ int main(int argc, char **argv) {
   size_t bufferSize = 0;     // Buffer size needed by some routines
   void* buffer = nullptr;    // Buffer used by some routines in the libraries
   int concurrentAccessQ;     // Check if concurrent access flag is set
+  int prefetchMode = 1;      // 0: no prefetch, 1: prefetch A only (template), 2: prefetch all arrays
   double zero = 0;           // Zero constant
   double one = 1;            // One constant
   double norm;               // Variable for norm values
@@ -100,15 +101,17 @@ int main(int argc, char **argv) {
 
   // Read the arguments from the command line
   if (argc <= 2) {
-    printf("Usage: %s <dimX> <nsteps>\n", argv[0]);
+    printf("Usage: %s <dimX> <nsteps> [prefetch: 0 none, 1 A only (default), 2 all arrays]\n", argv[0]);
     return 1;
   }
   dimX = atoi(argv[1]);
   nsteps = atoi(argv[2]);
+  if (argc > 3) prefetchMode = atoi(argv[3]);
 
   // Print input arguments
   printf("The X dimension of the grid is %d \n", dimX);
   printf("The number of time steps to perform is %d \n", nsteps);
+  printf("Prefetch mode %d (0 none, 1 A only, 2 all arrays)\n", prefetchMode);
 
   // Get if the cudaDevAttrConcurrentManagedAccess flag is set
   gpuCheck(cudaDeviceGetAttribute(&concurrentAccessQ, cudaDevAttrConcurrentManagedAccess, device));
@@ -129,7 +132,7 @@ int main(int argc, char **argv) {
   cputimer_stop("Allocating device memory");
 
   // Check if concurrentAccessQ is non zero in order to prefetch memory
-  if (concurrentAccessQ) {
+  if (concurrentAccessQ && prefetchMode >= 1) {
     cputimer_start();
     //@@ Insert code to prefetch A asynchronously to CPU
     gpuCheck(cudaMemPrefetchAsync(A, nzv * sizeof(double), cudaCpuDeviceId, 0));
@@ -149,10 +152,19 @@ int main(int argc, char **argv) {
   cputimer_stop("Initializing memory on the host");
 
   // Prefetch to avoid page fault
-  if (concurrentAccessQ) {
+  if (concurrentAccessQ && prefetchMode >= 1) {
     cputimer_start();
     //@@ Insert code to prefetch A asynchronously to the GPU
     gpuCheck(cudaMemPrefetchAsync(A, nzv * sizeof(double), device, 0));
+    if (prefetchMode >= 2) {
+      // Prefetch the other arrays as well
+      gpuCheck(cudaMemPrefetchAsync(ARowPtr, (dimX + 1) * sizeof(int), device, 0));
+      gpuCheck(cudaMemPrefetchAsync(AColIndx, nzv * sizeof(int), device, 0));
+      gpuCheck(cudaMemPrefetchAsync(temp, dimX * sizeof(double), device, 0));
+      gpuCheck(cudaMemPrefetchAsync(tmp, dimX * sizeof(double), device, 0));
+    }
+    // The prefetch is asynchronous: wait for it so that the timing includes the migration
+    gpuCheck(cudaDeviceSynchronize());
     cputimer_stop("Prefetching GPU memory to the device");
   }
 

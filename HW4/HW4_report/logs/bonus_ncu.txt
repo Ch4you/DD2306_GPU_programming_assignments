@@ -1,0 +1,20 @@
+# Nsight Compute 2024.2.1 on the cluster (H100 MIG 1g.10gb), ./hw4_heat 1024 10, --clock-control none (clocks cannot be locked on MIG)
+# Kernels of the 3rd time step (-k regex:csrmv_v3 -s 4 -c 2), sections SpeedOfLight, SpeedOfLight_RooflineChart, ComputeWorkloadAnalysis
+#                                   partition_kernel  csrmv_v3_kernel
+# grid x block                      2x256             5x128
+# Duration (us)                     4.96              5.09
+# DRAM throughput (%)               0.42              4.93
+# L1/TEX throughput (%)             3.72              8.69
+# L2 throughput (%)                 1.34              2.46
+# Compute (SM) throughput (%)       0.22              1.30
+# Executed IPC active               0.11              0.27
+# Issue slots busy = SM busy (%)    3.25              6.91
+# ncu estimated local speedup (%)   98.72             94.62
+#
+# csrmv_v3_kernel only, explicit metrics (-k regex:csrmv_v3_kernel -s 2 -c 1 --metrics ...), two repetitions of the whole command:
+# cache-control   run  dram_read(B)  dram_write(B)  time(us)  dadd   dmul   dfma
+all   1  67840  0    5.38  8960  6132  0
+all   2  68350  0    5.31  8960  6132  0
+none  1  36860  512  4.74  8960  6132  0
+none  2  36610  256  4.67  8960  6132  0
+# dram bytes: ncu prints Kbyte (decimal, assumed 1 Kbyte = 1000 B). Executed FP64 FLOP = dadd + dmul + 2*dfma = 15092 (the minimal count 2*nnz = 6132).
