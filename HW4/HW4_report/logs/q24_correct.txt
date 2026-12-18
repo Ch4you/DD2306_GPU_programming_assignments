@@ -1,0 +1,8 @@
+PASS float: 257/1048576 CPU checks, grid=64x64, block=16x16
+float,1024,1024,1024,4.888215
+PASS float: 257/4194304 CPU checks, grid=128x128, block=16x16
+float,2048,2048,2048,48.465562
+PASS float: 257/16777216 CPU checks, grid=256x256, block=16x16
+float,4096,4096,4096,418.292603
+PASS float: 257/67108864 CPU checks, grid=512x512, block=16x16
+float,8192,8192,8192,3403.970922

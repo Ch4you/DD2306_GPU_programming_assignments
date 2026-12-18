@@ -1,0 +1,10 @@
+# End-to-end time in ms, float, square matrices M x M x M.
+# one    = original version: 1 stream, one segment (N = M)  (same data as q2_bars.dat)
+# tile64 = tile version, 64 x 64 tiles, 4 streams (median of 5 runs; 3 runs for M = 16384)
+# best   = lowest time over all tile-size tuning runs (4 streams); bestT is the tile size of that run
+M one tile64 best bestT
+1024 3.591851 4.888215 3.263403 128
+2048 27.274045 48.465562 25.523877 128
+4096 213.559429 418.292603 202.868998 256
+8192 1680.036064 3403.970922 1635.448700 256
+16384 13290.284100 39177.475411 13337.513002 4096

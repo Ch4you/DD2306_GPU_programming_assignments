@@ -114,14 +114,18 @@ int main(int argc, char **argv) {
   //@@ Insert the code to allocate the temp, tmp and the sparse matrix
   //@@ arrays using Unified Memory
   cputimer_start();
-
+  gpuCheck(cudaMallocManaged((void**)&temp, dimX * sizeof(double)));
+  gpuCheck(cudaMallocManaged((void**)&tmp, dimX * sizeof(double)));
+  gpuCheck(cudaMallocManaged((void**)&A, nzv * sizeof(double)));
+  gpuCheck(cudaMallocManaged((void**)&ARowPtr, (dimX + 1) * sizeof(int)));
+  gpuCheck(cudaMallocManaged((void**)&AColIndx, nzv * sizeof(int)));
   cputimer_stop("Allocating device memory");
 
   // Check if concurrentAccessQ is non zero in order to prefetch memory
   if (concurrentAccessQ) {
     cputimer_start();
     //@@ Insert code to prefetch A asynchronously to CPU
-
+    gpuCheck(cudaMemPrefetchAsync(A, nzv * sizeof(double), cudaCpuDeviceId));
     cputimer_stop("Prefetching GPU memory to the host");
   }
 
@@ -140,18 +144,18 @@ int main(int argc, char **argv) {
   if (concurrentAccessQ) {
     cputimer_start();
     //@@ Insert code to prefetch A asynchronously to the GPU
-
+    gpuCheck(cudaMemPrefetchAsync(A, nzv * sizeof(double), device));
     cputimer_stop("Prefetching GPU memory to the device");
   }
 
   //@@ Insert code to create the cuBLAS handle
-
+  cublasCheck(cublasCreate(&cublasHandle));
   //@@ Insert code to create the cuSPARSE handle
-
-  //@@ Insert code to set the cuBLAS pointer mode to CUSPARSE_POINTER_MODE_HOST
-
+  cusparseCheck(cusparseCreate(&cusparseHandle));
+  //@@ Insert code to set the cuBLAS pointer mode to CUBLAS_POINTER_MODE_HOST
+  cublasCheck(cublasSetPointerMode(cublasHandle, CUBLAS_POINTER_MODE_HOST));
   //@@ Insert code to call cusparse api to create the mat descriptor used by cuSPARSE
-
+  cusparseCheck(cusparseCreateMatDescr(&Adescriptor));
   //@@ Insert code to call cusparse api to get the buffer size needed by the sparse matrix per
   //@@ vector (SMPV) CSR routine of cuSPARSE
 

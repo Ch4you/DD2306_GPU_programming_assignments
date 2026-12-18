@@ -143,9 +143,64 @@ When the segment size is too small, for example $N=4$, each block has only $4 \t
 \subsection{Tiles instead of row segments}
 \textbf{Design.} \todo{tile shape; how B is moved so that streams do not wait for all of B}
 
-\todo{repeat of the three items above for the tile version: correctness, timeline, bar chart}
+\textbf{Correctness for $M$ = 1024, 2048, 4096, 8192} (tile $64\times 64$, 4 streams).
 
-\todo{how the tile size was picked}
+The correctness of the implementation is also checked by comparing part of the output from GPU and CPU.
+\lstinputlisting[style=termtiny]{logs/q24_correct.txt}
+
+\textbf{Nsight Systems timeline.}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig/q24_timeline.png}
+\caption{Nsight Systems timeline of the tile version ($M=N=P=4096$, \texttt{float}, $256\times256$ tiles, 4 streams, one run), zoomed in on about four milliseconds. The rows show the copies and \texttt{matrixMultiply} kernels executed by each stream; the top rows show the kernels and the memory copies on the GPU as a whole.}
+\end{figure}
+
+The communication and computation still overlap, and the proportion of it seems to be larger, which we reckon is because of the fewer blocks needed for each kernal launch, making the overlap in the tail of the computation more obvious. 
+
+\textbf{Bar chart: 1 stream, 4 streams with $64\times64$ tiles, best tile size.}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar,width=\linewidth,height=6.2cm,bar width=7pt,
+  enlarge x limits=0.15,symbolic x coords={1024,2048,4096,8192,16384},xtick=data,
+  xlabel={matrix dimension $M$},ylabel={end-to-end time (ms)},ymode=log,ymin=1,
+  legend style={at={(0.5,1.03)},anchor=south,legend columns=3,font=\footnotesize,draw=none},
+  tick label style={font=\footnotesize},label style={font=\footnotesize}]
+\addplot table[x=M,y=one]    {logs/q24_bars.dat};
+\addplot table[x=M,y=tile64] {logs/q24_bars.dat};
+\addplot table[x=M,y=best]   {logs/q24_bars.dat};
+\legend{1 stream,tile $64\times64$,best tile size}
+\end{axis}
+\end{tikzpicture}
+\caption{End-to-end time (median of 5 runs, 3 for $M=16384$; logarithmic $y$ axis) of the original version (1 stream, whole matrices copied at once), of the tile version with 4 streams and $64\times64$ tiles, and of the tile version with the best tile size found by tuning ($T=128, 128, 256, 256, 4096$ for $M=1024,\dots,16384$; the lowest time over all tuning runs).}
+\end{figure}
+
+\textbf{Tile size tuning.}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\linewidth,height=6.2cm,xmode=log,log basis x=2,ymode=log,log basis y=2,
+  xtick={32,64,128,256,512,1024,2048,4096},xticklabels={32,64,128,256,512,1024,2048,4096},
+  ytick={1,2,4,8},yticklabels={1,2,4,8},
+  xlabel={tile size $T$ (tiles are $T\times T$)},ylabel={time / lowest time of the same $M$},
+  unbounded coords=discard,grid=major,grid style={gray!25},
+  legend style={at={(0.5,1.03)},anchor=south,legend columns=5,font=\footnotesize,draw=none},
+  tick label style={font=\footnotesize},label style={font=\footnotesize}]
+\addplot+[mark=*]         table[x=T,y=m1024]  {logs/q24_sweep_rel.dat};
+\addplot+[mark=square*]   table[x=T,y=m2048]  {logs/q24_sweep_rel.dat};
+\addplot+[mark=triangle*] table[x=T,y=m4096]  {logs/q24_sweep_rel.dat};
+\addplot+[mark=diamond*]  table[x=T,y=m8192]  {logs/q24_sweep_rel.dat};
+\addplot+[mark=pentagon*,color=teal!70!black] table[x=T,y=m16384] {logs/q24_sweep_rel.dat};
+\legend{1024,2048,4096,8192,16384}
+\end{axis}
+\end{tikzpicture}
+\caption{Time of the 4-stream tile version for each tile size $T$, divided by the lowest time measured for the same $M$ (raw times in \texttt{logs/q24\_sweep.dat}; median of 3 runs; both axes logarithmic). The value 1 marks the best tile size of each curve. Tile sizes that were not measured for a given $M$ are left out of its curve.}
+\end{figure}
+
+
+When the tile size is small, there are too many kernal launches, and each tile has too few blocks, which makes the SMs not fully utilized. Besides, from the Nsight system timeline, we can see that the memory copy is fully busy, ehich means the copy engine is the bottleneck(the smaller the tile size, the more data needs to be copied).
+
+From the figure, even through the kernal from different streams is overlapping with each other, the performance is bad because some SMs are probably idle when the kernal from the previous stream is running. The execution of the kernal starts right after the copy of the data is finished. If we increase the tile size, the kernal will take more time to finish($O(T^2)$ vs $O(T)$ for the coping), and the data needed to be copy is less, so when there is a SM idle, the kernal from the next stream can be scheduled on that SM.
 
 %==============================================================================================
 \section{Bonus: NVIDIA Libraries and Unified Memory}
